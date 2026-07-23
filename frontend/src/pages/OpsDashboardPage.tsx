@@ -10,6 +10,10 @@ import {
   CardContent,
   Chip,
   CircularProgress,
+  FormControl,
+  InputLabel,
+  MenuItem,
+  Select,
   Table,
   TableBody,
   TableCell,
@@ -31,6 +35,8 @@ export default function OpsDashboardPage() {
   const [error, setError] = useState<string | null>(null)
   const [sortField, setSortField] = useState<SortField>('date')
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc')
+  const [filterAccount, setFilterAccount] = useState<number | string>('')
+  const [filterType, setFilterType] = useState<string>('')
 
   // Fetch overview on mount and poll every 5 seconds
   useEffect(() => {
@@ -75,8 +81,18 @@ export default function OpsDashboardPage() {
     return allTxs
   }
 
-  const sortedTransactions = (() => {
-    const txs = getAllTransactions()
+  const filteredAndSortedTransactions = (() => {
+    let txs = getAllTransactions()
+
+    // Apply filters
+    if (filterAccount) {
+      txs = txs.filter(tx => tx.account_id === Number(filterAccount))
+    }
+    if (filterType) {
+      txs = txs.filter(tx => tx.type === filterType)
+    }
+
+    // Sort
     return txs.sort((a, b) => {
       let aVal: number | string = 0
       let bVal: number | string = 0
@@ -216,6 +232,41 @@ export default function OpsDashboardPage() {
       <Typography variant="h5" sx={{ mb: 2, fontWeight: 600 }}>
         All Transactions
       </Typography>
+
+      {/* Filters */}
+      <Box sx={{ mb: 3, display: 'flex', gap: 2, flexWrap: 'wrap' }}>
+        <FormControl sx={{ minWidth: 200 }}>
+          <InputLabel>Filter by Account</InputLabel>
+          <Select
+            value={filterAccount}
+            onChange={(e) => setFilterAccount(e.target.value)}
+            label="Filter by Account"
+          >
+            <MenuItem value="">All Accounts</MenuItem>
+            {overview?.accounts.map(acc => (
+              <MenuItem key={acc.account.id} value={acc.account.id}>
+                {acc.account.owner_name} (ID: {acc.account.id})
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+
+        <FormControl sx={{ minWidth: 200 }}>
+          <InputLabel>Filter by Type</InputLabel>
+          <Select
+            value={filterType}
+            onChange={(e) => setFilterType(e.target.value)}
+            label="Filter by Type"
+          >
+            <MenuItem value="">All Types</MenuItem>
+            <MenuItem value="deposit">Deposit</MenuItem>
+            <MenuItem value="withdrawal">Withdrawal</MenuItem>
+            <MenuItem value="transfer_in">Transfer In</MenuItem>
+            <MenuItem value="transfer_out">Transfer Out</MenuItem>
+          </Select>
+        </FormControl>
+      </Box>
+
       <TableContainer component={Card}>
         <Table>
           <TableHead>
@@ -259,8 +310,8 @@ export default function OpsDashboardPage() {
             </TableRow>
           </TableHead>
           <TableBody>
-            {sortedTransactions.length > 0 ? (
-              sortedTransactions.map(tx => (
+            {filteredAndSortedTransactions.length > 0 ? (
+              filteredAndSortedTransactions.map(tx => (
                 <TableRow key={tx.id}>
                   <TableCell>
                     <Box>
