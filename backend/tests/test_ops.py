@@ -68,6 +68,38 @@ def test_overview_returns_correct_structure(ops_client, seeded_account):
             assert "amount" in tx
 
 
+def test_account_history_requires_auth(client, seeded_account):
+    """Account history rejects unauthenticated requests."""
+    url = f"/api/ops/accounts/{seeded_account['id']}/history"
+    assert client.get(url).status_code == 401
+
+
+def test_account_history_unknown_account_404(ops_client):
+    """Account history returns 404 for a nonexistent account."""
+    assert ops_client.get("/api/ops/accounts/999999/history").status_code == 404
+
+
+def test_account_history_returns_full_history(ops_client, seeded_account):
+    """Account history returns the account and its transactions, oldest first."""
+    response = ops_client.get(f"/api/ops/accounts/{seeded_account['id']}/history")
+    assert response.status_code == 200
+    data = response.json()
+
+    assert data["account"]["id"] == seeded_account["id"]
+    assert data["account"]["owner_name"] == seeded_account["owner_name"]
+    assert isinstance(data["transactions"], list)
+    # The fixture opens the account with an initial deposit.
+    assert len(data["transactions"]) >= 1
+    for tx in data["transactions"]:
+        assert tx["account_id"] == seeded_account["id"]
+        assert "id" in tx
+        assert "type" in tx
+        assert "amount" in tx
+        assert "created_at" in tx
+    timestamps = [tx["created_at"] for tx in data["transactions"]]
+    assert timestamps == sorted(timestamps)
+
+
 def test_analyze_no_key(ops_client, monkeypatch):
     """Analyze without API key returns 503."""
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)

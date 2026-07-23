@@ -14,7 +14,13 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.deps import CurrentUser, require_ops
 from app.models import Account, Transaction
-from app.schemas import AnalyzeRequest, AnalyzeResponse, OpsAccountSummary, OpsOverview
+from app.schemas import (
+    AnalyzeRequest,
+    AnalyzeResponse,
+    OpsAccountHistory,
+    OpsAccountSummary,
+    OpsOverview,
+)
 from app.services import claude_client
 
 router = APIRouter(prefix="/api/ops", tags=["ops (UC4)"])
@@ -47,6 +53,27 @@ def overview(
         total_balance=total_balance,
         accounts=summaries,
     )
+
+
+@router.get("/accounts/{account_id}/history", response_model=OpsAccountHistory)
+def account_history(
+    account_id: int,
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(require_ops),
+):
+    """Drill-down for one account: full transaction history, oldest first."""
+    account = db.get(Account, account_id)
+    if account is None:
+        raise HTTPException(status_code=404, detail=f"Account {account_id} not found")
+
+    transactions = (
+        db.query(Transaction)
+        .filter(Transaction.account_id == account_id)
+        .order_by(Transaction.created_at, Transaction.id)
+        .all()
+    )
+
+    return OpsAccountHistory(account=account, transactions=transactions)
 
 
 @router.post("/analyze", response_model=AnalyzeResponse)

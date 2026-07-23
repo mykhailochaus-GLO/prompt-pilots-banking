@@ -132,6 +132,13 @@ class OpsOverview(BaseModel):
     accounts: list[OpsAccountSummary]
 
 
+class OpsAccountHistory(BaseModel):
+    """Full drill-down for one account: every transaction, oldest first."""
+
+    account: AccountOut
+    transactions: list[TransactionOut]
+
+
 class SuspiciousActivityFlag(BaseModel):
     account_id: int
     transaction_ids: list[int]

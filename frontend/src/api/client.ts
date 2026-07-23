@@ -160,6 +160,12 @@ export interface OpsOverview {
   accounts: OpsAccountSummary[]
 }
 
+export interface OpsAccountHistory {
+  account: Account
+  /** Full history, oldest first. */
+  transactions: Transaction[]
+}
+
 export interface SuspiciousActivityFlag {
   account_id: number
   transaction_ids: number[]
@@ -218,6 +224,8 @@ export const listTransactions = (
 // ---------- UC4: ops ----------
 
 export const getOpsOverview = () => api.get<OpsOverview>('/ops/overview')
+export const getOpsAccountHistory = (accountId: number) =>
+  api.get<OpsAccountHistory>(`/ops/accounts/${accountId}/history`)
 export const analyze = (accountId?: number) =>
   api.post<AnalyzeResponse>('/ops/analyze', { account_id: accountId ?? null })
 
