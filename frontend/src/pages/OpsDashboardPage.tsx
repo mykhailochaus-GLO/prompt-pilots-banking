@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import {
   Alert,
   Box,
+  Button,
   Card,
   CardContent,
   Chip,
@@ -24,8 +25,9 @@ import {
   Typography,
 } from '@mui/material'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
-import { formatCents, getOpsOverview } from '../api/client'
-import type { Account, OpsOverview, Transaction } from '../api/client'
+import RefreshIcon from '@mui/icons-material/Refresh'
+import { analyze, formatCents, getOpsOverview } from '../api/client'
+import type { Account, AnalyzeResponse, OpsOverview, Transaction } from '../api/client'
 import AccountDetailDialog from '../components/AccountDetailDialog'
 
 type SortField = 'account' | 'date' | 'amount' | 'type'
@@ -36,6 +38,8 @@ export default function OpsDashboardPage() {
   const [overview, setOverview] = useState<OpsOverview | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [analyzing, setAnalyzing] = useState(false)
+  const [analysisResult, setAnalysisResult] = useState<AnalyzeResponse | null>(null)
   const [sortField, setSortField] = useState<SortField>('date')
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc')
   const [filterAccount, setFilterAccount] = useState<number | string>('')
@@ -86,6 +90,22 @@ export default function OpsDashboardPage() {
     } else {
       setAccountSortField(field)
       setAccountSortOrder('asc')
+    }
+  }
+
+  const handleAnalyze = async () => {
+    setAnalyzing(true)
+    try {
+      const res = await analyze()
+      setAnalysisResult(res.data)
+    } catch (err: any) {
+      if (err.response?.status === 503) {
+        setError('Claude API key not configured. Set ANTHROPIC_API_KEY in backend/.env')
+      } else {
+        setError(err.response?.data?.detail ?? 'Analysis failed')
+      }
+    } finally {
+      setAnalyzing(false)
     }
   }
 
@@ -329,11 +349,91 @@ export default function OpsDashboardPage() {
         </Card>
       </Box>
 
+      {/* Analyze Button */}
+      <Box sx={{ mb: 3 }}>
+        <Button
+          variant="contained"
+          onClick={handleAnalyze}
+          disabled={analyzing}
+          sx={{
+            borderRadius: 9999,
+            height: 48,
+            px: 3,
+            bgcolor: '#000',
+            color: '#fff',
+            '&:hover': { bgcolor: '#191c1f' },
+          }}
+        >
+          {analyzing ? (
+            <>
+              <CircularProgress size={20} sx={{ mr: 1, color: 'inherit' }} />
+              Claude is reviewing transactions…
+            </>
+          ) : (
+            'Analyze with Claude'
+          )}
+        </Button>
+      </Box>
+
       {/* Errors */}
       {error && (
         <Alert severity={error.includes('not configured') ? 'warning' : 'error'} sx={{ mb: 3 }}>
           {error}
         </Alert>
+      )}
+
+      {/* Analysis Summary */}
+      {analysisResult?.summary && (
+        <Alert severity="info" sx={{ mb: 3 }}>
+          {analysisResult.summary}
+        </Alert>
+      )}
+
+      {/* Flagged items */}
+      {analysisResult && analysisResult.flags.length > 0 && (
+        <Box sx={{ mb: 4 }}>
+          <Typography variant="h5" sx={{ mb: 2 }}>
+            Suspicious Activity Flags
+          </Typography>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: '1fr 1fr 1fr' },
+              gap: 2,
+            }}
+          >
+            {analysisResult.flags.map((flag, idx) => (
+              <Card key={idx}>
+                <CardContent>
+                  <Box sx={{ display: 'flex', gap: 1, mb: 1 }}>
+                    <Chip
+                      label={flag.severity.toUpperCase()}
+                      size="small"
+                      sx={{
+                        bgcolor:
+                          flag.severity === 'high'
+                            ? '#e23b4a'
+                            : flag.severity === 'medium'
+                              ? '#ec7e00'
+                              : '#8d969e',
+                        color: '#fff',
+                      }}
+                    />
+                  </Box>
+                  <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
+                    Account ID: {flag.account_id}
+                  </Typography>
+                  <Typography variant="body1" sx={{ mb: 1 }}>
+                    {flag.reason}
+                  </Typography>
+                  <Typography variant="caption" color="textSecondary">
+                    Transactions: {flag.transaction_ids.join(', ')}
+                  </Typography>
+                </CardContent>
+              </Card>
+            ))}
+          </Box>
+        </Box>
       )}
 
       {/* Accounts Table */}
