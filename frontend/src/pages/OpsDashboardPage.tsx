@@ -16,15 +16,21 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  TableSortLabel,
   Typography,
 } from '@mui/material'
 import { formatCents, getOpsOverview } from '../api/client'
-import type { OpsOverview } from '../api/client'
+import type { OpsOverview, Transaction } from '../api/client'
+
+type SortField = 'account' | 'date' | 'amount'
+type SortOrder = 'asc' | 'desc'
 
 export default function OpsDashboardPage() {
   const [overview, setOverview] = useState<OpsOverview | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [sortField, setSortField] = useState<SortField>('date')
+  const [sortOrder, setSortOrder] = useState<SortOrder>('desc')
 
   // Fetch overview on mount and poll every 5 seconds
   useEffect(() => {
@@ -44,6 +50,55 @@ export default function OpsDashboardPage() {
     const interval = setInterval(fetchOverview, 5000)
     return () => clearInterval(interval)
   }, [])
+
+  const handleSort = (field: SortField) => {
+    if (sortField === field) {
+      setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')
+    } else {
+      setSortField(field)
+      setSortOrder('desc')
+    }
+  }
+
+  const getAllTransactions = (): Array<Transaction & { account_name: string; account_id: number }> => {
+    if (!overview) return []
+    const allTxs: Array<Transaction & { account_name: string; account_id: number }> = []
+    overview.accounts.forEach(acc => {
+      acc.recent_transactions.forEach(tx => {
+        allTxs.push({
+          ...tx,
+          account_name: acc.account.owner_name,
+          account_id: acc.account.id,
+        })
+      })
+    })
+    return allTxs
+  }
+
+  const sortedTransactions = (() => {
+    const txs = getAllTransactions()
+    return txs.sort((a, b) => {
+      let aVal: number | string = 0
+      let bVal: number | string = 0
+
+      if (sortField === 'account') {
+        aVal = a.account_name.toLowerCase()
+        bVal = b.account_name.toLowerCase()
+      } else if (sortField === 'date') {
+        aVal = new Date(a.created_at).getTime()
+        bVal = new Date(b.created_at).getTime()
+      } else if (sortField === 'amount') {
+        aVal = a.amount
+        bVal = b.amount
+      }
+
+      if (sortOrder === 'asc') {
+        return aVal < bVal ? -1 : aVal > bVal ? 1 : 0
+      } else {
+        return aVal > bVal ? -1 : aVal < bVal ? 1 : 0
+      }
+    })
+  })()
 
 
   if (loading) return <CircularProgress />
@@ -86,7 +141,10 @@ export default function OpsDashboardPage() {
 
 
       {/* Accounts Table */}
-      <TableContainer component={Card}>
+      <Typography variant="h5" sx={{ mb: 2, fontWeight: 600 }}>
+        Accounts Summary
+      </Typography>
+      <TableContainer component={Card} sx={{ mb: 4 }}>
         <Table>
           <TableHead>
             <TableRow sx={{ bgcolor: '#f4f4f4' }}>
@@ -147,6 +205,113 @@ export default function OpsDashboardPage() {
                 </TableCell>
               </TableRow>
             ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
+
+      {/* Transaction List */}
+      <Typography variant="h5" sx={{ mb: 2, fontWeight: 600 }}>
+        All Transactions
+      </Typography>
+      <TableContainer component={Card}>
+        <Table>
+          <TableHead>
+            <TableRow sx={{ bgcolor: '#f4f4f4' }}>
+              <TableCell sx={{ fontWeight: 600 }}>
+                <TableSortLabel
+                  active={sortField === 'account'}
+                  direction={sortField === 'account' ? sortOrder : 'asc'}
+                  onClick={() => handleSort('account')}
+                >
+                  Account
+                </TableSortLabel>
+              </TableCell>
+              <TableCell sx={{ fontWeight: 600 }}>Type</TableCell>
+              <TableCell align="right" sx={{ fontWeight: 600 }}>
+                <TableSortLabel
+                  active={sortField === 'amount'}
+                  direction={sortField === 'amount' ? sortOrder : 'asc'}
+                  onClick={() => handleSort('amount')}
+                >
+                  Amount
+                </TableSortLabel>
+              </TableCell>
+              <TableCell sx={{ fontWeight: 600 }}>
+                <TableSortLabel
+                  active={sortField === 'date'}
+                  direction={sortField === 'date' ? sortOrder : 'asc'}
+                  onClick={() => handleSort('date')}
+                >
+                  Date/Time
+                </TableSortLabel>
+              </TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {sortedTransactions.length > 0 ? (
+              sortedTransactions.map(tx => (
+                <TableRow key={tx.id}>
+                  <TableCell>
+                    <Box>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                        {tx.account_name}
+                      </Typography>
+                      <Typography variant="caption" color="textSecondary">
+                        ID: {tx.account_id}
+                      </Typography>
+                    </Box>
+                  </TableCell>
+                  <TableCell>
+                    <Chip
+                      label={tx.type.replace('_', ' ')}
+                      size="small"
+                      variant="outlined"
+                      sx={{
+                        color:
+                          tx.type === 'deposit' || tx.type === 'transfer_in'
+                            ? '#006400'
+                            : '#8b0000',
+                      }}
+                    />
+                  </TableCell>
+                  <TableCell align="right">
+                    <Typography
+                      variant="body2"
+                      sx={{
+                        fontWeight: 600,
+                        color:
+                          tx.type === 'deposit' || tx.type === 'transfer_in'
+                            ? '#006400'
+                            : '#8b0000',
+                      }}
+                    >
+                      {tx.type === 'deposit' || tx.type === 'transfer_in' ? '+' : '-'}
+                      {formatCents(tx.amount)}
+                    </Typography>
+                  </TableCell>
+                  <TableCell>
+                    <Typography variant="body2">
+                      {new Date(tx.created_at).toLocaleString('en-US', {
+                        year: 'numeric',
+                        month: '2-digit',
+                        day: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit',
+                      })}
+                    </Typography>
+                  </TableCell>
+                </TableRow>
+              ))
+            ) : (
+              <TableRow>
+                <TableCell colSpan={4} align="center">
+                  <Typography variant="body2" color="textSecondary" sx={{ py: 2 }}>
+                    No transactions
+                  </Typography>
+                </TableCell>
+              </TableRow>
+            )}
           </TableBody>
         </Table>
       </TableContainer>
