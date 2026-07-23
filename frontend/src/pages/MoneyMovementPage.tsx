@@ -2,15 +2,343 @@
  * UC2 — Deposit, withdraw, and transfer money.
  * Owned by the UC2 student. Plan: docs/plans/UC2-money-movement.md
  */
-import PagePlaceholder from './PagePlaceholder'
+import { useEffect, useState } from 'react'
+import type { AlertColor } from '@mui/material'
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  CircularProgress,
+  MenuItem,
+  Select,
+  TextField,
+  Typography,
+} from '@mui/material'
+import { deposit, withdraw, transfer, listAccounts, formatCents } from '../api/client'
+import type { Account } from '../api/client'
 
 export default function MoneyMovementPage() {
+  const [accounts, setAccounts] = useState<Account[]>([])
+  const [loading, setLoading] = useState(true)
+  const [loadingAccounts, setLoadingAccounts] = useState(false)
+
+  // Deposit state
+  const [depositAccountId, setDepositAccountId] = useState<number | ''>('')
+  const [depositAmount, setDepositAmount] = useState('')
+  const [depositPending, setDepositPending] = useState(false)
+
+  // Withdraw state
+  const [withdrawAccountId, setWithdrawAccountId] = useState<number | ''>('')
+  const [withdrawAmount, setWithdrawAmount] = useState('')
+  const [withdrawPending, setWithdrawPending] = useState(false)
+
+  // Transfer state
+  const [transferFromId, setTransferFromId] = useState<number | ''>('')
+  const [transferToId, setTransferToId] = useState<number | ''>('')
+  const [transferAmount, setTransferAmount] = useState('')
+  const [transferPending, setTransferPending] = useState(false)
+
+  // Feedback state
+  const [alertType, setAlertType] = useState<AlertColor | undefined>()
+  const [alertMessage, setAlertMessage] = useState('')
+  const [showAlert, setShowAlert] = useState(false)
+
+  // Load accounts on mount
+  useEffect(() => {
+    loadAccounts()
+  }, [])
+
+  const loadAccounts = async () => {
+    setLoadingAccounts(true)
+    try {
+      const res = await listAccounts()
+      setAccounts(res.data)
+    } catch (err) {
+      setAlertType('error')
+      setAlertMessage('Failed to load accounts')
+      setShowAlert(true)
+    } finally {
+      setLoadingAccounts(false)
+      setLoading(false)
+    }
+  }
+
+  const showSuccess = (message: string) => {
+    setAlertType('success')
+    setAlertMessage(message)
+    setShowAlert(true)
+  }
+
+  const showError = (message: string) => {
+    setAlertType('error')
+    setAlertMessage(message)
+    setShowAlert(true)
+  }
+
+  const parseAmount = (value: string): number => Math.round(parseFloat(value) * 100)
+
+  const handleDeposit = async () => {
+    if (!depositAccountId || !depositAmount) {
+      showError('Select account and enter amount')
+      return
+    }
+
+    setDepositPending(true)
+    try {
+      const cents = parseAmount(depositAmount)
+      const res = await deposit(depositAccountId as number, cents)
+      showSuccess(`Deposited ${formatCents(cents)} to ${res.data.owner_name}. New balance: ${formatCents(res.data.balance)}`)
+      setDepositAmount('')
+      await loadAccounts()
+    } catch (err: any) {
+      showError(err.response?.data?.detail || 'Deposit failed')
+    } finally {
+      setDepositPending(false)
+    }
+  }
+
+  const handleWithdraw = async () => {
+    if (!withdrawAccountId || !withdrawAmount) {
+      showError('Select account and enter amount')
+      return
+    }
+
+    setWithdrawPending(true)
+    try {
+      const cents = parseAmount(withdrawAmount)
+      const res = await withdraw(withdrawAccountId as number, cents)
+      showSuccess(`Withdrew ${formatCents(cents)} from ${res.data.owner_name}. New balance: ${formatCents(res.data.balance)}`)
+      setWithdrawAmount('')
+      await loadAccounts()
+    } catch (err: any) {
+      showError(err.response?.data?.detail || 'Withdrawal failed')
+    } finally {
+      setWithdrawPending(false)
+    }
+  }
+
+  const handleTransfer = async () => {
+    if (!transferFromId || !transferToId || !transferAmount) {
+      showError('Select accounts and enter amount')
+      return
+    }
+
+    if (transferFromId === transferToId) {
+      showError('Cannot transfer to the same account')
+      return
+    }
+
+    setTransferPending(true)
+    try {
+      const cents = parseAmount(transferAmount)
+      const res = await transfer({
+        from_account_id: transferFromId as number,
+        to_account_id: transferToId as number,
+        amount: cents,
+      })
+      const fromName = res.data.from_account.owner_name
+      const toName = res.data.to_account.owner_name
+      showSuccess(
+        `Transferred ${formatCents(cents)} from ${fromName} to ${toName}. New balances: ${fromName} ${formatCents(res.data.from_account.balance)}, ${toName} ${formatCents(res.data.to_account.balance)}`
+      )
+      setTransferAmount('')
+      await loadAccounts()
+    } catch (err: any) {
+      showError(err.response?.data?.detail || 'Transfer failed')
+    } finally {
+      setTransferPending(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
+        <CircularProgress />
+      </Box>
+    )
+  }
+
+  const accountOptions = accounts.map((acc) => (
+    <MenuItem key={acc.id} value={acc.id}>
+      {acc.owner_name} — {formatCents(acc.balance)}
+    </MenuItem>
+  ))
+
   return (
-    <PagePlaceholder
-      title="Move Money"
-      owner="UC2"
-      planFile="docs/plans/UC2-money-movement.md"
-      description="Deposit into, withdraw from, and transfer between accounts. Withdrawals and transfers must never take an account below its allowed limit — even under concurrent requests."
-    />
+    <Box>
+      <Typography variant="h2" sx={{ mb: 1 }}>
+        Move Money
+      </Typography>
+      <Typography variant="body1" sx={{ mb: 4, color: 'text.secondary' }}>
+        Deposit, withdraw, or transfer money between accounts. All operations are processed immediately and safely.
+      </Typography>
+
+      {/* Alert zone */}
+      {showAlert && (
+        <Alert
+          severity={alertType}
+          onClose={() => setShowAlert(false)}
+          sx={{ mb: 3 }}
+        >
+          {alertMessage}
+        </Alert>
+      )}
+
+      {/* Empty state */}
+      {accounts.length === 0 && (
+        <Alert severity="info" sx={{ mb: 4 }}>
+          No accounts yet. Create an account first to start moving money.
+        </Alert>
+      )}
+
+      {/* Three cards grid */}
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: '1fr 1fr 1fr' }, gap: 2, mb: 4 }}>
+        {/* Deposit Card */}
+        <div>
+          <Card sx={{ p: 3, borderRadius: 2.5, border: '1px solid', borderColor: 'divider' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+              <Typography sx={{ fontSize: 24, color: 'primary.main' }}>↓</Typography>
+              <Typography variant="h5">Deposit</Typography>
+            </Box>
+
+            <Select
+              fullWidth
+              value={depositAccountId}
+              onChange={(e) => setDepositAccountId(e.target.value as number)}
+              displayEmpty
+              sx={{ mb: 2 }}
+            >
+              <MenuItem value="">Select account</MenuItem>
+              {accountOptions}
+            </Select>
+
+            <TextField
+              fullWidth
+              label="Amount ($)"
+              type="number"
+              value={depositAmount}
+              onChange={(e) => setDepositAmount(e.target.value)}
+              disabled={depositPending || loadingAccounts}
+              sx={{ mb: 2 }}
+            />
+
+            <Button
+              fullWidth
+              variant="contained"
+              onClick={handleDeposit}
+              disabled={depositPending || !depositAccountId || !depositAmount || loadingAccounts}
+              sx={{ height: 48 }}
+            >
+              {depositPending ? <CircularProgress size={24} /> : 'Deposit'}
+            </Button>
+          </Card>
+        </div>
+
+        {/* Withdraw Card */}
+        <div>
+          <Card sx={{ p: 3, borderRadius: 2.5, border: '1px solid', borderColor: 'divider' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+              <Typography sx={{ fontSize: 24, color: 'primary.main' }}>↑</Typography>
+              <Typography variant="h5">Withdraw</Typography>
+            </Box>
+
+            <Select
+              fullWidth
+              value={withdrawAccountId}
+              onChange={(e) => setWithdrawAccountId(e.target.value as number)}
+              displayEmpty
+              sx={{ mb: 2 }}
+            >
+              <MenuItem value="">Select account</MenuItem>
+              {accountOptions}
+            </Select>
+
+            <TextField
+              fullWidth
+              label="Amount ($)"
+              type="number"
+              value={withdrawAmount}
+              onChange={(e) => setWithdrawAmount(e.target.value)}
+              disabled={withdrawPending || loadingAccounts}
+              sx={{ mb: 2 }}
+            />
+
+            <Button
+              fullWidth
+              variant="contained"
+              onClick={handleWithdraw}
+              disabled={withdrawPending || !withdrawAccountId || !withdrawAmount || loadingAccounts}
+              sx={{ height: 48 }}
+            >
+              {withdrawPending ? <CircularProgress size={24} /> : 'Withdraw'}
+            </Button>
+          </Card>
+        </div>
+
+        {/* Transfer Card */}
+        <div>
+          <Card sx={{ p: 3, borderRadius: 2.5, border: '1px solid', borderColor: 'divider' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+              <Typography sx={{ fontSize: 24, color: 'primary.main' }}>↔</Typography>
+              <Typography variant="h5">Transfer</Typography>
+            </Box>
+
+            <Select
+              fullWidth
+              value={transferFromId}
+              onChange={(e) => setTransferFromId(e.target.value as number)}
+              displayEmpty
+              sx={{ mb: 2 }}
+            >
+              <MenuItem value="">From account</MenuItem>
+              {accountOptions}
+            </Select>
+
+            <Select
+              fullWidth
+              value={transferToId}
+              onChange={(e) => setTransferToId(e.target.value as number)}
+              displayEmpty
+              sx={{ mb: 2 }}
+            >
+              <MenuItem value="">To account</MenuItem>
+              {accountOptions}
+            </Select>
+
+            <TextField
+              fullWidth
+              label="Amount ($)"
+              type="number"
+              value={transferAmount}
+              onChange={(e) => setTransferAmount(e.target.value)}
+              disabled={transferPending || loadingAccounts}
+              sx={{ mb: 2 }}
+            />
+
+            <Button
+              fullWidth
+              variant="contained"
+              onClick={handleTransfer}
+              disabled={transferPending || !transferFromId || !transferToId || !transferAmount || loadingAccounts}
+              sx={{ height: 48 }}
+            >
+              {transferPending ? <CircularProgress size={24} /> : 'Transfer'}
+            </Button>
+          </Card>
+        </div>
+      </Box>
+
+      {/* Refresh button */}
+      <Box sx={{ display: 'flex', justifyContent: 'center' }}>
+        <Button
+          variant="text"
+          onClick={() => loadAccounts()}
+          disabled={loadingAccounts}
+        >
+          Refresh balances
+        </Button>
+      </Box>
+    </Box>
   )
 }
