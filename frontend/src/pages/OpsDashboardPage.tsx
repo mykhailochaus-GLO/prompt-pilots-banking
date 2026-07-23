@@ -89,6 +89,27 @@ export default function OpsDashboardPage() {
     }
   }
 
+  const getBalanceChange = (hours: number) => {
+    if (!overview) return 0
+    const now = new Date()
+    const cutoff = new Date(now.getTime() - hours * 60 * 60 * 1000)
+
+    let totalChange = 0
+    overview.accounts.forEach(acc => {
+      acc.recent_transactions.forEach(tx => {
+        const txDate = new Date(tx.created_at)
+        if (txDate >= cutoff) {
+          if (tx.type === 'deposit' || tx.type === 'transfer_in') {
+            totalChange += tx.amount
+          } else {
+            totalChange -= tx.amount
+          }
+        }
+      })
+    })
+    return totalChange
+  }
+
   const sortedAccounts = (() => {
     if (!overview) return []
     const accounts = [...overview.accounts]
@@ -254,7 +275,7 @@ export default function OpsDashboardPage() {
         sx={{
           mb: 4,
           display: 'grid',
-          gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: '1fr 1fr 1fr' },
+          gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: '1fr 1fr 1fr 1fr 1fr' },
           gap: 2,
         }}
       >
@@ -272,6 +293,38 @@ export default function OpsDashboardPage() {
               Total Balance
             </Typography>
             <Typography variant="h4">{formatCents(overview?.total_balance ?? 0)}</Typography>
+          </CardContent>
+        </Card>
+        <Card sx={{ bgcolor: '#f4f4f4' }}>
+          <CardContent>
+            <Typography color="textSecondary" gutterBottom>
+              Balance Change (24h)
+            </Typography>
+            <Typography
+              variant="h4"
+              sx={{
+                color: getBalanceChange(24) >= 0 ? '#006400' : '#8b0000',
+              }}
+            >
+              {getBalanceChange(24) >= 0 ? '+' : '-'}
+              {formatCents(Math.abs(getBalanceChange(24)))}
+            </Typography>
+          </CardContent>
+        </Card>
+        <Card sx={{ bgcolor: '#f4f4f4' }}>
+          <CardContent>
+            <Typography color="textSecondary" gutterBottom>
+              Balance Change (7d)
+            </Typography>
+            <Typography
+              variant="h4"
+              sx={{
+                color: getBalanceChange(168) >= 0 ? '#006400' : '#8b0000',
+              }}
+            >
+              {getBalanceChange(168) >= 0 ? '+' : '-'}
+              {formatCents(Math.abs(getBalanceChange(168)))}
+            </Typography>
           </CardContent>
         </Card>
       </Box>
