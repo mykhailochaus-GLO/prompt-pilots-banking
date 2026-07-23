@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import {
   Alert,
   Box,
+  Button,
   Card,
   CardContent,
   Chip,
@@ -24,8 +25,9 @@ import {
   Typography,
 } from '@mui/material'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
-import { formatCents, getOpsOverview } from '../api/client'
-import type { Account, OpsOverview, Transaction } from '../api/client'
+import RefreshIcon from '@mui/icons-material/Refresh'
+import { analyze, formatCents, getOpsOverview } from '../api/client'
+import type { Account, AnalyzeResponse, OpsOverview, Transaction } from '../api/client'
 import AccountDetailDialog from '../components/AccountDetailDialog'
 
 type SortField = 'account' | 'date' | 'amount' | 'type'
@@ -36,6 +38,10 @@ export default function OpsDashboardPage() {
   const [overview, setOverview] = useState<OpsOverview | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [analyzing, setAnalyzing] = useState(false)
+  const [analysisResult, setAnalysisResult] = useState<AnalyzeResponse | null>(null)
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [isRefreshing, setIsRefreshing] = useState(false)
   const [sortField, setSortField] = useState<SortField>('date')
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc')
   const [filterAccount, setFilterAccount] = useState<number | string>('')
@@ -51,11 +57,20 @@ export default function OpsDashboardPage() {
       try {
         const res = await getOpsOverview()
         setOverview(res.data)
+        setLastUpdated(new Date())
         setError(null)
       } catch (err: any) {
-        setError(err.response?.data?.detail ?? 'Failed to fetch overview')
+        let message = 'Failed to fetch overview'
+        const detail = err.response?.data?.detail
+        if (typeof detail === 'string') {
+          message = detail
+        } else if (detail && !Array.isArray(detail)) {
+          message = JSON.stringify(detail)
+        }
+        setError(message)
       } finally {
         setLoading(false)
+        setIsRefreshing(false)
       }
     }
 
@@ -63,6 +78,27 @@ export default function OpsDashboardPage() {
     const interval = setInterval(fetchOverview, 5000)
     return () => clearInterval(interval)
   }, [])
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true)
+    try {
+      const res = await getOpsOverview()
+      setOverview(res.data)
+      setLastUpdated(new Date())
+      setError(null)
+    } catch (err: any) {
+      let message = 'Failed to fetch overview'
+      const detail = err.response?.data?.detail
+      if (typeof detail === 'string') {
+        message = detail
+      } else if (detail && !Array.isArray(detail)) {
+        message = JSON.stringify(detail)
+      }
+      setError(message)
+    } finally {
+      setIsRefreshing(false)
+    }
+  }
 
   const handleSort = (field: SortField) => {
     if (sortField === field) {
@@ -80,6 +116,43 @@ export default function OpsDashboardPage() {
       setAccountSortField(field)
       setAccountSortOrder('asc')
     }
+  }
+
+  const handleAnalyze = async () => {
+    setAnalyzing(true)
+    try {
+      const res = await analyze()
+      setAnalysisResult(res.data)
+    } catch (err: any) {
+      if (err.response?.status === 503) {
+        setError('Claude API key not configured. Set ANTHROPIC_API_KEY in backend/.env')
+      } else {
+        setError(err.response?.data?.detail ?? 'Analysis failed')
+      }
+    } finally {
+      setAnalyzing(false)
+    }
+  }
+
+  const getBalanceChange = (hours: number) => {
+    if (!overview || balanceHistory.length === 0) return 0
+
+    const now = new Date()
+    const cutoff = new Date(now.getTime() - hours * 60 * 60 * 1000)
+
+    // Find the earliest balance in the history within the time window
+    let balanceAtCutoff = balanceHistory[0]?.balance ?? 0
+    for (const entry of balanceHistory) {
+      const entryTime = new Date(entry.timestamp)
+      if (entryTime >= cutoff) {
+        balanceAtCutoff = entry.balance
+        break
+      }
+    }
+
+    // Current balance is the last entry
+    const currentBalance = balanceHistory[balanceHistory.length - 1]?.balance ?? 0
+    return currentBalance - balanceAtCutoff
   }
 
   const sortedAccounts = (() => {
@@ -242,12 +315,55 @@ export default function OpsDashboardPage() {
 
   return (
     <Box sx={{ py: 4 }}>
+      {/* Header with timestamp and refresh button */}
+      <Box
+        sx={{
+          mb: 4,
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+        }}
+      >
+        <Box>
+          <Typography variant="body2" color="textSecondary">
+            Data captured:
+          </Typography>
+          <Typography variant="h6">
+            {lastUpdated ? lastUpdated.toLocaleString('en-US', {
+              month: '2-digit',
+              day: '2-digit',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit',
+              hour12: true,
+            }) : 'Loading...'}
+          </Typography>
+        </Box>
+        <Button
+          variant="contained"
+          startIcon={<RefreshIcon />}
+          onClick={handleRefresh}
+          disabled={isRefreshing}
+          sx={{
+            borderRadius: 2,
+            height: 48,
+            px: 2,
+            bgcolor: '#000',
+            color: '#fff',
+            '&:hover': { bgcolor: '#191c1f' },
+          }}
+        >
+          {isRefreshing ? 'Refreshing...' : 'Refresh'}
+        </Button>
+      </Box>
+
       {/* Stat tiles */}
       <Box
         sx={{
           mb: 4,
           display: 'grid',
-          gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: '1fr 1fr 1fr' },
+          gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: '1fr 1fr 1fr 1fr 1fr' },
           gap: 2,
         }}
       >
@@ -267,6 +383,64 @@ export default function OpsDashboardPage() {
             <Typography variant="h4">{formatCents(overview?.total_balance ?? 0)}</Typography>
           </CardContent>
         </Card>
+        <Card sx={{ bgcolor: '#f4f4f4' }}>
+          <CardContent>
+            <Typography color="textSecondary" gutterBottom>
+              Balance Change (24h)
+            </Typography>
+            <Typography
+              variant="h4"
+              sx={{
+                color: getBalanceChange(24) >= 0 ? '#006400' : '#8b0000',
+              }}
+            >
+              {getBalanceChange(24) >= 0 ? '+' : '-'}
+              {formatCents(Math.abs(getBalanceChange(24)))}
+            </Typography>
+          </CardContent>
+        </Card>
+        <Card sx={{ bgcolor: '#f4f4f4' }}>
+          <CardContent>
+            <Typography color="textSecondary" gutterBottom>
+              Balance Change (7d)
+            </Typography>
+            <Typography
+              variant="h4"
+              sx={{
+                color: getBalanceChange(168) >= 0 ? '#006400' : '#8b0000',
+              }}
+            >
+              {getBalanceChange(168) >= 0 ? '+' : '-'}
+              {formatCents(Math.abs(getBalanceChange(168)))}
+            </Typography>
+          </CardContent>
+        </Card>
+      </Box>
+
+      {/* Analyze Button */}
+      <Box sx={{ mb: 3 }}>
+        <Button
+          variant="contained"
+          onClick={handleAnalyze}
+          disabled={analyzing}
+          sx={{
+            borderRadius: 9999,
+            height: 48,
+            px: 3,
+            bgcolor: '#000',
+            color: '#fff',
+            '&:hover': { bgcolor: '#191c1f' },
+          }}
+        >
+          {analyzing ? (
+            <>
+              <CircularProgress size={20} sx={{ mr: 1, color: 'inherit' }} />
+              Claude is reviewing transactions…
+            </>
+          ) : (
+            'Analyze with Claude'
+          )}
+        </Button>
       </Box>
 
       {/* Errors */}
@@ -274,6 +448,60 @@ export default function OpsDashboardPage() {
         <Alert severity={error.includes('not configured') ? 'warning' : 'error'} sx={{ mb: 3 }}>
           {error}
         </Alert>
+      )}
+
+      {/* Analysis Summary */}
+      {analysisResult?.summary && (
+        <Alert severity="info" sx={{ mb: 3 }}>
+          {analysisResult.summary}
+        </Alert>
+      )}
+
+      {/* Flagged items */}
+      {analysisResult && analysisResult.flags.length > 0 && (
+        <Box sx={{ mb: 4 }}>
+          <Typography variant="h5" sx={{ mb: 2 }}>
+            Suspicious Activity Flags
+          </Typography>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: '1fr 1fr 1fr' },
+              gap: 2,
+            }}
+          >
+            {analysisResult.flags.map((flag, idx) => (
+              <Card key={idx}>
+                <CardContent>
+                  <Box sx={{ display: 'flex', gap: 1, mb: 1 }}>
+                    <Chip
+                      label={flag.severity.toUpperCase()}
+                      size="small"
+                      sx={{
+                        bgcolor:
+                          flag.severity === 'high'
+                            ? '#e23b4a'
+                            : flag.severity === 'medium'
+                              ? '#ec7e00'
+                              : '#8d969e',
+                        color: '#fff',
+                      }}
+                    />
+                  </Box>
+                  <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
+                    Account ID: {flag.account_id}
+                  </Typography>
+                  <Typography variant="body1" sx={{ mb: 1 }}>
+                    {flag.reason}
+                  </Typography>
+                  <Typography variant="caption" color="textSecondary">
+                    Transactions: {flag.transaction_ids.join(', ')}
+                  </Typography>
+                </CardContent>
+              </Card>
+            ))}
+          </Box>
+        </Box>
       )}
 
       {/* Accounts Table */}

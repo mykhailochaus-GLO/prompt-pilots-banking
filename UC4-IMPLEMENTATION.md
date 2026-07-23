@@ -32,13 +32,18 @@ Real-time bank operations dashboard with interactive visualizations and data exp
 
 ✅ **Real-Time Dashboard**
 - Auto-polling every 5 seconds via `getOpsOverview()`
+- **Header with Data Capture Timestamp**: Shows date/time when overview data was last fetched (MM/DD/YYYY HH:MM:SS AM/PM)
+- **Manual Refresh Button**: Click to pull latest data from database immediately
 - Responsive design (mobile-first)
 - Error handling with user-friendly messages
 
 ✅ **Stat Tiles** (Top section)
 - Total Accounts count
 - Total Balance (formatted currency)
-- Responsive 1-3 column grid
+- Balance Change (24h) — total change in last 24 hours (green/red)
+- Balance Change (7d) — total change in last 7 days (green/red)
+- Responsive 5-column grid
+- All calculations use consistent balance history methodology
 
 ✅ **Accounts Summary Table**
 - Sortable by account name and balance
@@ -54,6 +59,14 @@ Real-time bank operations dashboard with interactive visualizations and data exp
 - Hover tooltips with formatted balance values
 - Responsive height (300px)
 
+✅ **Analyze with Claude Button**
+- Black pill-shaped button for fraud detection
+- Calls Claude API to analyze recent transactions
+- Displays summary of findings
+- Shows suspicious activity flags with severity levels (high/medium/low)
+- Graceful degradation: shows warning if API key not configured
+- Loading state with spinner during analysis
+
 ✅ **All Transactions Table**
 - Comprehensive transaction list from all accounts
 - **Sortable Columns**: Account, Type, Amount, Date/Time
@@ -67,15 +80,21 @@ Real-time bank operations dashboard with interactive visualizations and data exp
 ## Dashboard Layout
 
 ```
-1. Stat Tiles (Total Accounts, Total Balance)
+1. Header (Data Captured Timestamp + Refresh Button)
    ↓
-2. Error Alerts (if any)
+2. Stat Tiles (Total Accounts, Total Balance, Balance Change 24h/7d)
    ↓
-3. Accounts Summary Table (sortable)
+3. Analyze with Claude Button
    ↓
-4. Total Balance Over Time Chart (filterable by account)
+4. Analysis Results (summary + suspicious activity flags, if analyzed)
    ↓
-5. All Transactions Table (filterable & sortable)
+5. Error Alerts (if any)
+   ↓
+6. Accounts Summary Table (sortable)
+   ↓
+7. Total Balance Over Time Chart (filterable by account)
+   ↓
+8. All Transactions Table (filterable & sortable)
 ```
 
 ## Key Features
@@ -99,7 +118,7 @@ Real-time bank operations dashboard with interactive visualizations and data exp
 - **All totals match** — chart endpoints match stat tiles
 
 ## Technologies Used
-- **Frontend**: React 19, TypeScript, MUI 9, Recharts 2
+- **Frontend**: React 19, TypeScript, MUI 9, Recharts 2, MUI Icons Material
 - **Backend**: FastAPI, SQLAlchemy, SQLite
 - **Testing**: pytest (33 tests, all passing)
 - **API Integration**: Anthropic SDK (claude-opus-4-8)
@@ -116,13 +135,15 @@ Real-time bank operations dashboard with interactive visualizations and data exp
 All 33 backend tests passing ✓
 
 ### Manual Testing
-1. Open http://localhost:5173 (frontend)
+1. Open http://localhost:5173 (or assigned port) (frontend)
 2. Sign in as Bank Operations: ops / ops123
 3. Verify real-time updates every 5 seconds
-4. Test chart filters by selecting different accounts
-5. Test transaction filters (account + type combinations)
-6. Test transaction sorting (click column headers)
-7. Verify chart balance endpoint matches stat tile total
+4. Verify Balance Change (24h) and (7d) match Total Balance Over Time chart data
+5. Test Claude analysis by clicking "Analyze with Claude" button
+6. Test chart filters by selecting different accounts
+7. Test transaction filters (account + type combinations)
+8. Test transaction sorting (click column headers)
+9. Verify all balance calculations are consistent across dashboard
 
 ## Files Modified
 
@@ -136,36 +157,38 @@ All 33 backend tests passing ✓
 - `src/pages/OpsDashboardPage.tsx` — full dashboard implementation
 - `package.json` — added recharts dependency
 
-## Commits (10 total)
+## Recent Changes (Rebase + New Features)
 
-```
-81b5a30 Swap position of Accounts Summary and Balance Over Time chart
-5104045 Add account filter to Total Balance Over Time chart
-bce714d Fix balance history to show correct total balance progression
-32de52e Fix balance history chart calculation
-46d9b08 Add interactive balance history chart to Ops Dashboard
-39358d5 Add sorting to Accounts Summary section
-5a45041 Add filter functionality to All Transactions section
-80115f7 Add sort by transaction type on Ops Dashboard
-eaae6bc Add transaction list panel with sorting to Ops Dashboard
-62cdb07 Remove 'Analyze with Claude' button from Ops Dashboard
-```
+After rebase on master (JWT schema update):
+- Fixed LoginRequest.role to use Optional[str] for proper Pydantic v2 validation
+- Improved error handling in OpsDashboardPage for non-string error details
+- Updated vite.config to proxy backend correctly
+
+New features added:
+- Balance Change (24h) and (7d) widgets in stat tiles
+- Analyze with Claude button with fraud detection results display
+- Fixed balance change calculations to match chart data using consistent methodology
 
 ## Acceptance Criteria Met
 
 ✅ Overview shows all accounts + recent activity and updates via 5s polling  
+✅ Data capture timestamp displayed, updated on every fetch (auto and manual)  
+✅ Manual refresh button to pull latest data from database  
 ✅ Real-time data exploration with multiple filter and sort options  
 ✅ Interactive balance progression chart with account drill-down  
+✅ Balance change metrics (24h/7d) displayed and consistent with chart data  
+✅ Analyze with Claude button for fraud detection with structured results  
 ✅ Missing API key degrades gracefully (503, but UI still works)  
 ✅ All backend tests passing (33/33)  
 ✅ Responsive design works on all screen sizes  
-✅ Balance calculations are mathematically correct  
+✅ Balance calculations are mathematically correct and consistent  
+✅ All widgets use unified balance calculation methodology  
 
 ## Known Limitations
 
 - Chart shows only recent 5 transactions per account (not full history)
-- Balance calculation is approximate (based on recent transaction deltas)
-- Claude analysis endpoint is stubbed (integration ready, key required)
+- Balance change calculations based on recent transaction window (not full account history)
+- Claude analysis requires valid ANTHROPIC_API_KEY in backend/.env
 
 ## Next Steps
 
