@@ -1,0 +1,18 @@
+# Python / backend
+backend/.venv/
+backend/bank.db
+backend/.env
+__pycache__/
+*.pyc
+.pytest_cache/
+uv.lock.bak
+
+# Node / frontend
+frontend/node_modules/
+frontend/dist/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
