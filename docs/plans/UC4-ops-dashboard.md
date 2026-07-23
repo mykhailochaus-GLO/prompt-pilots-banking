@@ -124,6 +124,10 @@ Notes for the agent:
 Rewrite `frontend/src/pages/OpsDashboardPage.tsx` using `getOpsOverview`,
 `analyze`, `formatCents` from `../api/client`.
 
+**Role scoping**: nothing to do — `App.tsx` already guards the `/ops` route
+so only the `ops` role (see `src/auth.tsx`) can reach this page. Customers
+are redirected to their own account view.
+
 1. **Stat tiles**: a row of soft-gray (`#f4f4f4`) cards — Total accounts,
    Total balance (`formatCents`), Flags found (after analysis).
 2. **Accounts table**: one row per account (owner, balance, count + preview of

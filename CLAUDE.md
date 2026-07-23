@@ -34,7 +34,14 @@ Both servers must run simultaneously; the Vite dev server proxies `/api/*` to
 - **Frontend**: React + TypeScript + MUI (Vite).
   - `src/theme.ts` — MUI theme from `docs/DESIGN.md` (Revolut-style tokens)
   - `src/api/client.ts` — typed API client mirroring `schemas.py`
-  - `src/App.tsx` — shell + nav + routes
+  - `src/auth.tsx` — role context: `customer` (own account only) vs `ops`
+    (full access). Sign-in on `src/pages/LoginPage.tsx` via
+    `POST /api/auth/login`: customers use owner name + password (set by ops
+    when opening the account); ops uses `OPS_USERNAME`/`OPS_PASSWORD` from
+    `backend/.env` (default `ops`/`ops123`). Demo-grade: the login endpoint
+    validates credentials but the rest of the API stays open (no tokens).
+    Seeded customer passwords: `alice123`, `bob123`, `carol123`.
+  - `src/App.tsx` — shell + role-based nav + routes (`/ops` is ops-only)
   - `src/pages/` — one page per use case (placeholders until implemented)
 - **AI**: UC4 calls the Claude API via the official `anthropic` SDK, model
   `claude-opus-4-8`. Key comes from `backend/.env` (`ANTHROPIC_API_KEY`).
@@ -49,6 +56,10 @@ Both servers must run simultaneously; the Vite dev server proxies `/api/*` to
 3. All amounts are integer cents. Use `formatCents()` on the frontend.
 4. Replace only the `raise NOT_IMPLEMENTED` bodies in your own router and the
    content of your own page component.
+5. **Role scoping**: every page must call `useAuth()` (from `src/auth.tsx`).
+   For `customer` users, scope all views and actions to `user.accountId`;
+   `ops` users get full functionality. Each UC plan has a
+   "Role scoping" section with specifics.
 
 ## Ownership map
 
@@ -60,8 +71,8 @@ Both servers must run simultaneously; the Vite dev server proxies `/api/*` to
 | UC4 | `app/routers/ops.py`, `app/services/claude_client.py` | `src/pages/OpsDashboardPage.tsx` | `docs/plans/UC4-ops-dashboard.md` |
 
 Shared files (`main.py`, `models.py`, `schemas.py`, `database.py`, `App.tsx`,
-`theme.ts`, `api/client.ts`): extend-only, coordinate breaking changes with the
-team. UC2 and UC3 share `transactions.py` — touch only your own handlers.
+`theme.ts`, `api/client.ts`, `auth.tsx`, `pages/LoginPage.tsx`): extend-only,
+coordinate breaking changes with the team. UC2 and UC3 share `transactions.py` — touch only your own handlers.
 
 ## Key constraints
 

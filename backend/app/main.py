@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import Base, engine
 from app import models  # noqa: F401 — registers models with Base before create_all
-from app.routers import accounts, ops, transactions
+from app.routers import accounts, auth, ops, transactions
 
 app = FastAPI(
     title="Account & Transaction Ledger System",
@@ -33,6 +33,7 @@ app.add_middleware(
 # Create tables on startup (simple approach — no migrations needed locally).
 Base.metadata.create_all(bind=engine)
 
+app.include_router(auth.router)
 app.include_router(accounts.router)
 app.include_router(transactions.router)
 app.include_router(ops.router)

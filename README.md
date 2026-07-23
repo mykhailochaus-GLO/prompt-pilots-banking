@@ -43,6 +43,11 @@ cd frontend && npm run dev                             # http://localhost:5173
 - OpenAPI docs: http://localhost:8000/docs (spec: `/openapi.json`)
 - Tests: `cd backend && uv run pytest`
 
+**Demo sign-ins** (after seeding): Bank Operations — `ops` / `ops123`
+(configurable in `backend/.env`); customers — `Alice Johnson` / `alice123`,
+`Bob Smith` / `bob123`, `Carol Diaz` / `carol123`. New customer accounts are
+opened by Bank Operations inside the app.
+
 Set `ANTHROPIC_API_KEY` in `backend/.env` to enable the Claude analysis on the
 Ops Dashboard (everything else works without it).
 

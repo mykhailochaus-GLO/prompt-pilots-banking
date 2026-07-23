@@ -48,8 +48,13 @@ insert rows directly. Cover:
 Rewrite `frontend/src/pages/HistoryPage.tsx` using `listAccounts`,
 `listTransactions`, `formatCents` from `../api/client`.
 
-1. **Account picker**: `Select` populated from `listAccounts()` on mount
-   (label: `"{owner_name} (#{id})"`). Auto-select the first account.
+**Role scoping (required)** — read `src/auth.tsx` and call `useAuth()`:
+- `user.role === 'customer'`: show ONLY their own history — skip the
+  account picker entirely and use `user.accountId`.
+- `user.role === 'ops'`: show the account picker as described below.
+
+1. **Account picker** (ops only): `Select` populated from `listAccounts()`
+   on mount (label: `"{owner_name} (#{id})"`). Auto-select the first account.
 2. **History table**: on selection (and page change) call
    `listTransactions(accountId, limit, offset)`; render an MUI `Table` inside
    a Card with columns:

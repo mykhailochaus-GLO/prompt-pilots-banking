@@ -9,6 +9,11 @@ from datetime import timedelta
 
 from app.database import Base, SessionLocal, engine
 from app.models import Account, Transaction, TransactionType, utcnow
+from app.security import hash_password
+
+# Demo sign-in passwords (documented in README.md):
+#   Alice Johnson / alice123, Bob Smith / bob123, Carol Diaz / carol123
+#   Bank Operations: ops / ops123 (override via backend/.env)
 
 
 def seed() -> None:
@@ -19,9 +24,12 @@ def seed() -> None:
             print("Database already has accounts — skipping seed.")
             return
 
-        alice = Account(owner_name="Alice Johnson", balance=250_000, allowed_limit=0)
-        bob = Account(owner_name="Bob Smith", balance=48_000, allowed_limit=-50_000)
-        carol = Account(owner_name="Carol Diaz", balance=1_200_000, allowed_limit=0)
+        alice = Account(owner_name="Alice Johnson", password_hash=hash_password("alice123"),
+                        balance=250_000, allowed_limit=0)
+        bob = Account(owner_name="Bob Smith", password_hash=hash_password("bob123"),
+                      balance=48_000, allowed_limit=-50_000)
+        carol = Account(owner_name="Carol Diaz", password_hash=hash_password("carol123"),
+                        balance=1_200_000, allowed_limit=0)
         db.add_all([alice, bob, carol])
         db.flush()
 

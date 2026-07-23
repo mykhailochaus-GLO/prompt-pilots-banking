@@ -108,6 +108,13 @@ def test_concurrent_withdrawals_never_overdraw(client):
 Rewrite `frontend/src/pages/MoneyMovementPage.tsx` using `deposit`,
 `withdraw`, `transfer`, `listAccounts`, `formatCents` from `../api/client`.
 
+**Role scoping (required)** — read `src/auth.tsx` and call `useAuth()`:
+- `user.role === 'customer'`: the acting account is ALWAYS
+  `user.accountId` — deposit/withdraw target it, and the transfer "From"
+  is locked to it (render it as fixed text, not a select). Only the
+  transfer "To" dropdown lists other accounts.
+- `user.role === 'ops'`: all account selects are free, as described below.
+
 1. Load accounts on mount for the dropdowns (`Select` with
    `"{owner_name} — {formatCents(balance)}"` items).
 2. Three sections (Cards side by side on desktop, stacked on mobile):

@@ -18,6 +18,8 @@ from app.models import TransactionType
 
 class AccountCreate(BaseModel):
     owner_name: str = Field(min_length=1, max_length=120)
+    # Customer sign-in password (stored hashed, never returned).
+    password: str = Field(min_length=4, max_length=128)
     # Optional opening deposit in cents.
     initial_deposit: int = Field(default=0, ge=0)
     # Lowest balance allowed (0 = no overdraft). Negative = overdraft limit.
@@ -32,6 +34,20 @@ class AccountOut(BaseModel):
     balance: int
     allowed_limit: int
     created_at: datetime
+
+
+# ---------- Auth (shared) ----------
+
+class LoginRequest(BaseModel):
+    role: str = Field(description='one of: "customer", "ops"')
+    username: str = Field(min_length=1, description="owner_name for customers; ops username for ops")
+    password: str = Field(min_length=1)
+
+
+class LoginResponse(BaseModel):
+    role: str
+    # Present only for customers.
+    account: AccountOut | None = None
 
 
 # ---------- Money movement (UC2) ----------

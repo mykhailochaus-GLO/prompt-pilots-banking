@@ -1,18 +1,30 @@
 /**
- * App shell: dark nav bar (two-mode canvas per docs/DESIGN.md)
- * with routes to the four use-case pages. Shared infrastructure — do not
- * restructure without coordinating; adding your own route/nav entry is fine.
+ * App shell: dark nav bar (two-mode canvas per docs/DESIGN.md) with
+ * role-based navigation. Shared infrastructure — do not restructure without
+ * coordinating; adding your own route/nav entry is fine.
+ *
+ * Roles (see src/auth.tsx):
+ *  - customer: My Account / Move Money / History, scoped to their account
+ *  - ops:      everything, including the Ops Dashboard
  */
 import { useEffect, useState } from 'react'
-import { AppBar, Box, Chip, Container, Toolbar, Typography } from '@mui/material'
-import { Link, Route, Routes, useLocation } from 'react-router-dom'
+import { AppBar, Box, Button, Chip, Container, Toolbar, Typography } from '@mui/material'
+import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { getHealth } from './api/client'
+import { useAuth } from './auth'
+import LoginPage from './pages/LoginPage'
 import AccountsPage from './pages/AccountsPage'
 import MoneyMovementPage from './pages/MoneyMovementPage'
 import HistoryPage from './pages/HistoryPage'
 import OpsDashboardPage from './pages/OpsDashboardPage'
 
-const NAV = [
+const CUSTOMER_NAV = [
+  { to: '/', label: 'My Account' },
+  { to: '/move-money', label: 'Move Money' },
+  { to: '/history', label: 'History' },
+]
+
+const OPS_NAV = [
   { to: '/', label: 'Accounts' },
   { to: '/move-money', label: 'Move Money' },
   { to: '/history', label: 'History' },
@@ -21,6 +33,7 @@ const NAV = [
 
 export default function App() {
   const location = useLocation()
+  const { user, signOut } = useAuth()
   const [backendUp, setBackendUp] = useState<boolean | null>(null)
 
   useEffect(() => {
@@ -29,15 +42,19 @@ export default function App() {
       .catch(() => setBackendUp(false))
   }, [])
 
+  if (!user) return <LoginPage />
+
+  const nav = user.role === 'ops' ? OPS_NAV : CUSTOMER_NAV
+
   return (
     <Box sx={{ minHeight: '100vh', bgcolor: 'background.default' }}>
       <AppBar position="sticky">
-        <Toolbar sx={{ minHeight: 64, gap: 4 }}>
+        <Toolbar sx={{ minHeight: 64, gap: 2 }}>
           <Typography variant="h5" sx={{ color: '#fff', mr: 2 }}>
             Ledger<Box component="span" sx={{ color: 'primary.light' }}>Bank</Box>
           </Typography>
           <Box sx={{ display: 'flex', gap: 1, flexGrow: 1 }}>
-            {NAV.map(({ to, label }) => {
+            {nav.map(({ to, label }) => {
               const active = location.pathname === to
               return (
                 <Box
@@ -63,6 +80,11 @@ export default function App() {
           </Box>
           <Chip
             size="small"
+            label={user.role === 'ops' ? 'Bank Operations' : user.ownerName}
+            sx={{ bgcolor: '#494fdf', color: '#fff', fontWeight: 600 }}
+          />
+          <Chip
+            size="small"
             label={backendUp === null ? 'checking…' : backendUp ? 'API online' : 'API offline'}
             sx={{
               bgcolor: '#16181a',
@@ -70,6 +92,13 @@ export default function App() {
               fontWeight: 600,
             }}
           />
+          <Button
+            size="small"
+            onClick={signOut}
+            sx={{ color: 'rgba(255,255,255,0.72)', minHeight: 0, px: 2 }}
+          >
+            Sign out
+          </Button>
         </Toolbar>
       </AppBar>
 
@@ -78,7 +107,11 @@ export default function App() {
           <Route path="/" element={<AccountsPage />} />
           <Route path="/move-money" element={<MoneyMovementPage />} />
           <Route path="/history" element={<HistoryPage />} />
-          <Route path="/ops" element={<OpsDashboardPage />} />
+          <Route
+            path="/ops"
+            element={user.role === 'ops' ? <OpsDashboardPage /> : <Navigate to="/" replace />}
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Container>
     </Box>

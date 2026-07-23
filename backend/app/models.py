@@ -29,7 +29,10 @@ class Account(Base):
     __tablename__ = "accounts"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    owner_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    # Unique: customers sign in with owner_name + password.
+    owner_name: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
+    # Salted hash (see app/security.py) — never exposed via the API.
+    password_hash: Mapped[str] = mapped_column(String(128), nullable=False)
     # Balance in integer cents.
     balance: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     # Lowest balance the account is allowed to reach (0 = no overdraft).

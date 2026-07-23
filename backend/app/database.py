@@ -15,10 +15,13 @@ requests, either:
      before the balance is read (see event listener below, already enabled).
 """
 
+import os
+
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
-DATABASE_URL = "sqlite:///./bank.db"
+# Tests override this via the DATABASE_URL env var (see tests/conftest.py).
+DATABASE_URL = os.environ.get("DATABASE_URL", "sqlite:///./bank.db")
 
 engine = create_engine(
     DATABASE_URL,

@@ -23,8 +23,20 @@ export interface Account {
 
 export interface AccountCreate {
   owner_name: string
+  password: string
   initial_deposit?: number
   allowed_limit?: number
+}
+
+export interface LoginRequest {
+  role: 'customer' | 'ops'
+  username: string
+  password: string
+}
+
+export interface LoginResponse {
+  role: 'customer' | 'ops'
+  account: Account | null
 }
 
 export interface Transaction {
@@ -78,6 +90,7 @@ export interface AnalyzeResponse {
 // ---------- Shared ----------
 
 export const getHealth = () => api.get<{ status: string }>('/health')
+export const login = (body: LoginRequest) => api.post<LoginResponse>('/auth/login', body)
 
 // ---------- UC1: accounts ----------
 

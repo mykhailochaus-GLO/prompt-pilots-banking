@@ -41,7 +41,7 @@ def test_openapi_lists_all_endpoints(client):
 @pytest.mark.parametrize(
     "method,path,body",
     [
-        ("post", "/api/accounts", {"owner_name": "Test"}),
+        ("post", "/api/accounts", {"owner_name": "Smoke Test", "password": "test1234"}),
         ("get", "/api/accounts", None),
         ("get", "/api/accounts/1", None),
         ("post", "/api/accounts/1/deposit", {"amount": 100}),
