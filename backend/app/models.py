@@ -25,14 +25,42 @@ class TransactionType(str, enum.Enum):
     transfer_out = "transfer_out"
 
 
+class UserRole(str, enum.Enum):
+    customer = "customer"
+    ops = "ops"
+
+
+class User(Base):
+    """Sign-in credentials for both user types — the single source of identity.
+
+    Customers have a `user` row linked to their account (username mirrors the
+    account's owner_name); Bank Operations users have `account_id = None`.
+    The first ops row is created from OPS_USERNAME / OPS_PASSWORD by
+    app/bootstrap.py.
+    """
+
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    username: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
+    # Salted hash (see app/security.py) — never exposed via the API.
+    password_hash: Mapped[str] = mapped_column(String(128), nullable=False)
+    role: Mapped[UserRole] = mapped_column(Enum(UserRole), nullable=False)
+    # The account this user owns; NULL for ops users.
+    account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id"), nullable=True, unique=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    account: Mapped["Account | None"] = relationship(back_populates="user")
+
+
 class Account(Base):
     __tablename__ = "accounts"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    # Unique: customers sign in with owner_name + password.
+    # Unique: a customer's sign-in username mirrors this name (see User).
     owner_name: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
-    # Salted hash (see app/security.py) — never exposed via the API.
-    password_hash: Mapped[str] = mapped_column(String(128), nullable=False)
     # Balance in integer cents.
     balance: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     # Lowest balance the account is allowed to reach (0 = no overdraft).
@@ -44,6 +72,8 @@ class Account(Base):
         foreign_keys="Transaction.account_id",
         order_by="Transaction.created_at.desc()",
     )
+    # The customer who signs in to this account (see User).
+    user: Mapped["User | None"] = relationship(back_populates="account", uselist=False)
 
 
 class Transaction(Base):

@@ -1,18 +1,11 @@
 """Scaffolding smoke tests: the app boots, health works, stubs return 501.
 
 Students: keep these passing, and add your own use-case tests in new files.
+The `client` / `ops_client` fixtures live in conftest.py — endpoints now
+require a JWT, so the stub checks below run as Bank Operations.
 """
 
 import pytest
-from fastapi.testclient import TestClient
-
-from app.main import app
-
-
-@pytest.fixture(scope="module")
-def client():
-    with TestClient(app) as c:
-        yield c
 
 
 def test_health(client):
@@ -52,8 +45,12 @@ def test_openapi_lists_all_endpoints(client):
         ("post", "/api/ops/analyze", {}),
     ],
 )
-def test_stubs_return_501_until_implemented(client, method, path, body):
-    resp = getattr(client, method)(path, json=body) if body is not None else getattr(client, method)(path)
+def test_stubs_return_501_until_implemented(ops_client, method, path, body):
+    resp = (
+        getattr(ops_client, method)(path, json=body)
+        if body is not None
+        else getattr(ops_client, method)(path)
+    )
     # 501 while stubbed; once a student implements the endpoint this becomes
     # a 2xx/404 — that's expected, they should then update/replace this test.
     assert resp.status_code in (501, 200, 201, 404), resp.text

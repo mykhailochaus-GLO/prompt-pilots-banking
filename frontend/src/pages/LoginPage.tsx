@@ -1,9 +1,10 @@
 /**
  * Sign-in screen (shared infrastructure — coordinate changes).
  *
- * Two separate logins, both validated by POST /api/auth/login:
- *  - Customer: account owner name + password
- *  - Bank Operations: ops username + password (backend/.env, default ops/ops123)
+ * One login for everybody: username + password, validated by
+ * POST /api/auth/login, which returns the JWT pair the rest of the app
+ * authenticates with. The role (customer vs Bank Operations) comes from the
+ * user record in the database — nobody picks it on the client.
  *
  * No account list, no balances, no self-service account creation — accounts
  * are opened by Bank Operations inside the app.
@@ -22,15 +23,7 @@ import {
 import { login } from '../api/client'
 import { useAuth } from '../auth'
 
-function LoginForm({
-  role,
-  usernameLabel,
-  submitLabel,
-}: {
-  role: 'customer' | 'ops'
-  usernameLabel: string
-  submitLabel: string
-}) {
+function LoginForm() {
   const { signIn } = useAuth()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -45,15 +38,22 @@ function LoginForm({
     setSubmitting(true)
     setError(null)
     try {
-      const resp = await login({ role, username: username.trim(), password })
+      const resp = await login({ username: username.trim(), password })
+      const tokens = {
+        access_token: resp.data.access_token,
+        refresh_token: resp.data.refresh_token,
+      }
       if (resp.data.role === 'customer' && resp.data.account) {
-        signIn({
-          role: 'customer',
-          accountId: resp.data.account.id,
-          ownerName: resp.data.account.owner_name,
-        })
+        signIn(
+          {
+            role: 'customer',
+            accountId: resp.data.account.id,
+            ownerName: resp.data.account.owner_name,
+          },
+          tokens,
+        )
       } else {
-        signIn({ role: 'ops' })
+        signIn({ role: 'ops' }, tokens)
       }
     } catch (err: any) {
       setError(err.response?.data?.detail ?? 'Sign-in failed — is the backend running?')
@@ -69,18 +69,19 @@ function LoginForm({
         </Alert>
       )}
       <TextField
-        label={usernameLabel}
+        label="Username"
         value={username}
         onChange={(e) => setUsername(e.target.value)}
         fullWidth
         required
+        autoFocus
         margin="dense"
         sx={darkFieldSx}
         slotProps={{
           htmlInput: {
             // Non-standard name + autoComplete keep browsers from
-            // pre-filling saved credentials into the demo forms.
-            name: `${role}-login-name`,
+            // pre-filling saved credentials into the demo form.
+            name: 'ledgerbank-login-name',
             autoComplete: 'off',
           },
         }}
@@ -96,13 +97,13 @@ function LoginForm({
         sx={darkFieldSx}
         slotProps={{
           htmlInput: {
-            name: `${role}-login-secret`,
+            name: 'ledgerbank-login-secret',
             autoComplete: 'new-password',
           },
         }}
       />
       <Button type="submit" variant="contained" disabled={!canSubmit} sx={{ ...whitePillSx, mt: 2 }}>
-        {submitting ? 'Signing in…' : submitLabel}
+        {submitting ? 'Signing in…' : 'Sign in'}
       </Button>
     </Box>
   )
@@ -129,52 +130,15 @@ export default function LoginPage() {
         Sign in to continue
       </Typography>
 
-      <Box
-        sx={{
-          display: 'grid',
-          gap: 3,
-          width: '100%',
-          maxWidth: 880,
-          gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
-          alignItems: 'stretch',
-        }}
-      >
-        {/* Customer */}
-        <Card sx={{ bgcolor: '#16181a', border: 'none' }}>
-          <CardContent sx={{ p: 4 }}>
-            <Typography variant="h4" sx={{ color: '#fff', mb: 1 }}>
-              Customer
-            </Typography>
-            <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.72)', mb: 3 }}>
-              Access your own account. Don't have one yet? Visit a Bank
-              Operations specialist to open it.
-            </Typography>
-            <LoginForm
-              role="customer"
-              usernameLabel="Account owner name"
-              submitLabel="Sign in as customer"
-            />
-          </CardContent>
-        </Card>
-
-        {/* Bank Operations */}
-        <Card sx={{ bgcolor: '#494fdf', border: 'none' }}>
-          <CardContent sx={{ p: 4 }}>
-            <Typography variant="h4" sx={{ color: '#fff', mb: 1 }}>
-              Bank Operations
-            </Typography>
-            <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.85)', mb: 3 }}>
-              Full access: open accounts, all balances, money movement, and
-              the real-time ops dashboard.
-            </Typography>
-            <LoginForm
-              role="ops"
-              usernameLabel="Ops username"
-              submitLabel="Sign in as Bank Operations"
-            />
-          </CardContent>
-        </Card>
-      </Box>
+      <Card sx={{ bgcolor: '#16181a', border: 'none', width: '100%', maxWidth: 440 }}>
+        <CardContent sx={{ p: 4 }}>
+          <LoginForm />
+          <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.72)', mt: 3 }}>
+            Customers sign in with their account owner name. Don't have an
+            account yet? Visit a Bank Operations specialist to open one.
+          </Typography>
+        </CardContent>
+      </Card>
     </Box>
   )
 }
@@ -183,7 +147,7 @@ const whitePillSx = {
   bgcolor: '#fff',
   color: '#000',
   '&:hover': { bgcolor: '#c9c9cd' },
-  // Disabled state must stay readable on the dark cards.
+  // Disabled state must stay readable on the dark card.
   '&.Mui-disabled': {
     bgcolor: 'rgba(255,255,255,0.25)',
     color: 'rgba(255,255,255,0.75)',
@@ -199,7 +163,7 @@ const darkFieldSx = {
   '& .MuiInputLabel-root': { color: 'rgba(255,255,255,0.72)' },
   '& .MuiInputLabel-root.Mui-focused': { color: '#fff' },
   // If the browser autofills anyway, keep the field looking untouched
-  // (no white/yellow background, text stays white on the dark cards).
+  // (no white/yellow background, text stays white on the dark card).
   '& input:-webkit-autofill': {
     transition: 'background-color 600000s 0s, color 600000s 0s',
     WebkitTextFillColor: '#fff',
