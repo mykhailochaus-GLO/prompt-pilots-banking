@@ -32,6 +32,8 @@ Real-time bank operations dashboard with interactive visualizations and data exp
 
 ✅ **Real-Time Dashboard**
 - Auto-polling every 5 seconds via `getOpsOverview()`
+- **Header with Data Capture Timestamp**: Shows date/time when overview data was last fetched (MM/DD/YYYY HH:MM:SS AM/PM)
+- **Manual Refresh Button**: Click to pull latest data from database immediately
 - Responsive design (mobile-first)
 - Error handling with user-friendly messages
 
@@ -78,19 +80,21 @@ Real-time bank operations dashboard with interactive visualizations and data exp
 ## Dashboard Layout
 
 ```
-1. Stat Tiles (Total Accounts, Total Balance, Balance Change 24h/7d)
+1. Header (Data Captured Timestamp + Refresh Button)
    ↓
-2. Analyze with Claude Button
+2. Stat Tiles (Total Accounts, Total Balance, Balance Change 24h/7d)
    ↓
-3. Analysis Results (summary + suspicious activity flags, if analyzed)
+3. Analyze with Claude Button
    ↓
-4. Error Alerts (if any)
+4. Analysis Results (summary + suspicious activity flags, if analyzed)
    ↓
-5. Accounts Summary Table (sortable)
+5. Error Alerts (if any)
    ↓
-6. Total Balance Over Time Chart (filterable by account)
+6. Accounts Summary Table (sortable)
    ↓
-7. All Transactions Table (filterable & sortable)
+7. Total Balance Over Time Chart (filterable by account)
+   ↓
+8. All Transactions Table (filterable & sortable)
 ```
 
 ## Key Features
@@ -114,7 +118,7 @@ Real-time bank operations dashboard with interactive visualizations and data exp
 - **All totals match** — chart endpoints match stat tiles
 
 ## Technologies Used
-- **Frontend**: React 19, TypeScript, MUI 9, Recharts 2
+- **Frontend**: React 19, TypeScript, MUI 9, Recharts 2, MUI Icons Material
 - **Backend**: FastAPI, SQLAlchemy, SQLite
 - **Testing**: pytest (33 tests, all passing)
 - **API Integration**: Anthropic SDK (claude-opus-4-8)
@@ -168,6 +172,8 @@ New features added:
 ## Acceptance Criteria Met
 
 ✅ Overview shows all accounts + recent activity and updates via 5s polling  
+✅ Data capture timestamp displayed, updated on every fetch (auto and manual)  
+✅ Manual refresh button to pull latest data from database  
 ✅ Real-time data exploration with multiple filter and sort options  
 ✅ Interactive balance progression chart with account drill-down  
 ✅ Balance change metrics (24h/7d) displayed and consistent with chart data  
