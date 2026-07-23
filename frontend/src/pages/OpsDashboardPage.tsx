@@ -22,7 +22,7 @@ import {
 import { formatCents, getOpsOverview } from '../api/client'
 import type { OpsOverview, Transaction } from '../api/client'
 
-type SortField = 'account' | 'date' | 'amount'
+type SortField = 'account' | 'date' | 'amount' | 'type'
 type SortOrder = 'asc' | 'desc'
 
 export default function OpsDashboardPage() {
@@ -90,6 +90,9 @@ export default function OpsDashboardPage() {
       } else if (sortField === 'amount') {
         aVal = a.amount
         bVal = b.amount
+      } else if (sortField === 'type') {
+        aVal = a.type.toLowerCase()
+        bVal = b.type.toLowerCase()
       }
 
       if (sortOrder === 'asc') {
@@ -226,7 +229,15 @@ export default function OpsDashboardPage() {
                   Account
                 </TableSortLabel>
               </TableCell>
-              <TableCell sx={{ fontWeight: 600 }}>Type</TableCell>
+              <TableCell sx={{ fontWeight: 600 }}>
+                <TableSortLabel
+                  active={sortField === 'type'}
+                  direction={sortField === 'type' ? sortOrder : 'asc'}
+                  onClick={() => handleSort('type')}
+                >
+                  Type
+                </TableSortLabel>
+              </TableCell>
               <TableCell align="right" sx={{ fontWeight: 600 }}>
                 <TableSortLabel
                   active={sortField === 'amount'}
