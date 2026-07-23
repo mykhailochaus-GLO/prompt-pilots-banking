@@ -13,10 +13,12 @@ ops), so handlers do not need to re-check ownership for path-scoped routes.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import CurrentUser, get_current_user, require_account_access
+from app.models import Account, Transaction, TransactionType
 from app.schemas import (
     AccountOut,
     AmountRequest,
@@ -41,7 +43,22 @@ def deposit(
     user: CurrentUser = Depends(require_account_access),
 ):
     """Deposit money into an account. Records a `deposit` transaction."""
-    raise NOT_IMPLEMENTED_UC2
+    account = db.query(Account).filter(Account.id == account_id).first()
+    if not account:
+        raise HTTPException(status_code=404, detail="Account not found")
+
+    account.balance += payload.amount
+
+    transaction = Transaction(
+        account_id=account_id,
+        type=TransactionType.deposit,
+        amount=payload.amount,
+    )
+    db.add(transaction)
+
+    db.commit()
+    db.refresh(account)
+    return account
 
 
 @router.post("/accounts/{account_id}/withdraw", response_model=AccountOut)
@@ -53,7 +70,35 @@ def withdraw(
 ):
     """Withdraw money. Must never take the balance below allowed_limit,
     even under concurrent requests. Records a `withdrawal` transaction."""
-    raise NOT_IMPLEMENTED_UC2
+    result = db.execute(
+        update(Account)
+        .where(
+            Account.id == account_id,
+            Account.balance - payload.amount >= Account.allowed_limit,
+        )
+        .values(balance=Account.balance - payload.amount)
+    )
+
+    if result.rowcount == 1:
+        transaction = Transaction(
+            account_id=account_id,
+            type=TransactionType.withdrawal,
+            amount=payload.amount,
+        )
+        db.add(transaction)
+        db.commit()
+
+        account = db.query(Account).filter(Account.id == account_id).first()
+        db.refresh(account)
+        return account
+    else:
+        db.rollback()
+
+        account = db.query(Account).filter(Account.id == account_id).first()
+        if not account:
+            raise HTTPException(status_code=404, detail="Account not found")
+        else:
+            raise HTTPException(status_code=409, detail="Insufficient funds")
 
 
 @router.post("/transfers", response_model=TransferResult)
@@ -68,7 +113,62 @@ def transfer(
     # rather than by a path-param dependency (shared auth rule — keep it).
     if not user.can_access(payload.from_account_id):
         raise HTTPException(status_code=403, detail="You may only transfer from your own account")
-    raise NOT_IMPLEMENTED_UC2
+
+    if payload.from_account_id == payload.to_account_id:
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot transfer to the same account"
+        )
+
+    to_account = db.query(Account).filter(Account.id == payload.to_account_id).first()
+    if not to_account:
+        raise HTTPException(status_code=404, detail="Destination account not found")
+
+    result = db.execute(
+        update(Account)
+        .where(
+            Account.id == payload.from_account_id,
+            Account.balance - payload.amount >= Account.allowed_limit,
+        )
+        .values(balance=Account.balance - payload.amount)
+    )
+
+    if result.rowcount != 1:
+        db.rollback()
+
+        from_account = db.query(Account).filter(Account.id == payload.from_account_id).first()
+        if not from_account:
+            raise HTTPException(status_code=404, detail="Source account not found")
+        else:
+            raise HTTPException(status_code=409, detail="Insufficient funds")
+
+    result = db.execute(
+        update(Account)
+        .where(Account.id == payload.to_account_id)
+        .values(balance=Account.balance + payload.amount)
+    )
+
+    transfer_out = Transaction(
+        account_id=payload.from_account_id,
+        type=TransactionType.transfer_out,
+        amount=payload.amount,
+        counterparty_account_id=payload.to_account_id,
+    )
+    transfer_in = Transaction(
+        account_id=payload.to_account_id,
+        type=TransactionType.transfer_in,
+        amount=payload.amount,
+        counterparty_account_id=payload.from_account_id,
+    )
+    db.add(transfer_out)
+    db.add(transfer_in)
+
+    db.commit()
+
+    from_account = db.query(Account).filter(Account.id == payload.from_account_id).first()
+    to_account = db.query(Account).filter(Account.id == payload.to_account_id).first()
+
+    return TransferResult(from_account=from_account, to_account=to_account)
 
 
 # ---------- UC3: transaction history ----------
