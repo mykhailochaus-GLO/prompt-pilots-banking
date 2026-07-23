@@ -23,6 +23,7 @@ import {
   TableSortLabel,
   Typography,
 } from '@mui/material'
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
 import { formatCents, getOpsOverview } from '../api/client'
 import type { OpsOverview, Transaction } from '../api/client'
 
@@ -99,6 +100,59 @@ export default function OpsDashboardPage() {
         return aVal > bVal ? -1 : aVal < bVal ? 1 : 0
       }
     })
+  })()
+
+  const balanceHistory = (() => {
+    if (!overview) return []
+
+    // Collect all transactions with their account info
+    const allTxs: Array<{
+      tx: Transaction
+      account: typeof overview.accounts[0]['account']
+    }> = []
+
+    overview.accounts.forEach(acc => {
+      acc.recent_transactions.forEach(tx => {
+        allTxs.push({ tx, account: acc.account })
+      })
+    })
+
+    // Sort by timestamp
+    allTxs.sort((a, b) => new Date(a.tx.created_at).getTime() - new Date(b.tx.created_at).getTime())
+
+    // Calculate cumulative balance over time
+    const balanceByTimestamp: Map<string, number> = new Map()
+    const startingBalances = new Map(overview.accounts.map(a => [a.account.id, a.account.balance]))
+
+    allTxs.forEach(({ tx, account }) => {
+      const key = new Date(tx.created_at).toISOString()
+      const currentBalance = startingBalances.get(account.id) || 0
+
+      if (tx.type === 'deposit' || tx.type === 'transfer_in') {
+        startingBalances.set(account.id, currentBalance + tx.amount)
+      } else {
+        startingBalances.set(account.id, currentBalance - tx.amount)
+      }
+
+      const totalBalance = Array.from(startingBalances.values()).reduce((a, b) => a + b, 0)
+      balanceByTimestamp.set(key, totalBalance)
+    })
+
+    // Convert to array for chart
+    const history = Array.from(balanceByTimestamp.entries())
+      .map(([timestamp, balance]) => ({
+        timestamp,
+        date: new Date(timestamp).toLocaleString('en-US', {
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+        balance,
+      }))
+      .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())
+
+    return history
   })()
 
   const getAllTransactions = (): Array<Transaction & { account_name: string; account_id: number }> => {
@@ -191,6 +245,48 @@ export default function OpsDashboardPage() {
         <Alert severity={error.includes('not configured') ? 'warning' : 'error'} sx={{ mb: 3 }}>
           {error}
         </Alert>
+      )}
+
+      {/* Balance Over Time Chart */}
+      {balanceHistory.length > 0 && (
+        <Card sx={{ mb: 4 }}>
+          <CardContent>
+            <Typography variant="h5" sx={{ mb: 2, fontWeight: 600 }}>
+              Total Balance Over Time
+            </Typography>
+            <ResponsiveContainer width="100%" height={300}>
+              <LineChart data={balanceHistory} margin={{ top: 5, right: 30, left: 0, bottom: 5 }}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis
+                  dataKey="date"
+                  tick={{ fontSize: 12 }}
+                  angle={-45}
+                  textAnchor="end"
+                  height={80}
+                />
+                <YAxis
+                  tick={{ fontSize: 12 }}
+                  label={{ value: 'Balance (cents)', angle: -90, position: 'insideLeft' }}
+                />
+                <Tooltip
+                  formatter={(value) => formatCents(Number(value))}
+                  labelFormatter={(label) => `Time: ${label}`}
+                  contentStyle={{ backgroundColor: '#f4f4f4', border: '1px solid #ccc' }}
+                />
+                <Legend />
+                <Line
+                  type="monotone"
+                  dataKey="balance"
+                  stroke="#494fdf"
+                  dot={{ fill: '#494fdf', r: 4 }}
+                  activeDot={{ r: 6 }}
+                  name="Total Balance"
+                  isAnimationActive={false}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
       )}
 
 
