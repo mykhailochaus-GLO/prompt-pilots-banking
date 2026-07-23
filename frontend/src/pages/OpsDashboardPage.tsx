@@ -53,7 +53,14 @@ export default function OpsDashboardPage() {
         setOverview(res.data)
         setError(null)
       } catch (err: any) {
-        setError(err.response?.data?.detail ?? 'Failed to fetch overview')
+        let message = 'Failed to fetch overview'
+        const detail = err.response?.data?.detail
+        if (typeof detail === 'string') {
+          message = detail
+        } else if (detail && !Array.isArray(detail)) {
+          message = JSON.stringify(detail)
+        }
+        setError(message)
       } finally {
         setLoading(false)
       }

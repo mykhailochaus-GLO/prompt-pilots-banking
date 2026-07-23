@@ -9,7 +9,7 @@ export default defineConfig({
     // so frontend code can use relative URLs.
     proxy: {
       '/api': {
-        target: 'http://localhost:8000',
+        target: 'http://localhost:8001',
         changeOrigin: true,
       },
     },

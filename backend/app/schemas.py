@@ -8,6 +8,7 @@ All monetary amounts are integer cents.
 """
 
 from datetime import datetime
+from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -43,7 +44,7 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1)
     # Deprecated: the role now comes from the user record, so this is ignored.
     # Kept optional so older clients keep working.
-    role: str | None = Field(default=None, deprecated=True, description="ignored")
+    role: Optional[str] = None
 
 
 class LoginResponse(BaseModel):
