@@ -28,6 +28,7 @@ import type { OpsOverview, Transaction } from '../api/client'
 
 type SortField = 'account' | 'date' | 'amount' | 'type'
 type SortOrder = 'asc' | 'desc'
+type AccountSortField = 'name' | 'balance'
 
 export default function OpsDashboardPage() {
   const [overview, setOverview] = useState<OpsOverview | null>(null)
@@ -37,6 +38,8 @@ export default function OpsDashboardPage() {
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc')
   const [filterAccount, setFilterAccount] = useState<number | string>('')
   const [filterType, setFilterType] = useState<string>('')
+  const [accountSortField, setAccountSortField] = useState<AccountSortField>('name')
+  const [accountSortOrder, setAccountSortOrder] = useState<SortOrder>('asc')
 
   // Fetch overview on mount and poll every 5 seconds
   useEffect(() => {
@@ -65,6 +68,38 @@ export default function OpsDashboardPage() {
       setSortOrder('desc')
     }
   }
+
+  const handleAccountSort = (field: AccountSortField) => {
+    if (accountSortField === field) {
+      setAccountSortOrder(accountSortOrder === 'asc' ? 'desc' : 'asc')
+    } else {
+      setAccountSortField(field)
+      setAccountSortOrder('asc')
+    }
+  }
+
+  const sortedAccounts = (() => {
+    if (!overview) return []
+    const accounts = [...overview.accounts]
+    return accounts.sort((a, b) => {
+      let aVal: number | string = 0
+      let bVal: number | string = 0
+
+      if (accountSortField === 'name') {
+        aVal = a.account.owner_name.toLowerCase()
+        bVal = b.account.owner_name.toLowerCase()
+      } else if (accountSortField === 'balance') {
+        aVal = a.account.balance
+        bVal = b.account.balance
+      }
+
+      if (accountSortOrder === 'asc') {
+        return aVal < bVal ? -1 : aVal > bVal ? 1 : 0
+      } else {
+        return aVal > bVal ? -1 : aVal < bVal ? 1 : 0
+      }
+    })
+  })()
 
   const getAllTransactions = (): Array<Transaction & { account_name: string; account_id: number }> => {
     if (!overview) return []
@@ -167,15 +202,29 @@ export default function OpsDashboardPage() {
         <Table>
           <TableHead>
             <TableRow sx={{ bgcolor: '#f4f4f4' }}>
-              <TableCell sx={{ fontWeight: 600 }}>Account</TableCell>
+              <TableCell sx={{ fontWeight: 600 }}>
+                <TableSortLabel
+                  active={accountSortField === 'name'}
+                  direction={accountSortField === 'name' ? accountSortOrder : 'asc'}
+                  onClick={() => handleAccountSort('name')}
+                >
+                  Account
+                </TableSortLabel>
+              </TableCell>
               <TableCell align="right" sx={{ fontWeight: 600 }}>
-                Balance
+                <TableSortLabel
+                  active={accountSortField === 'balance'}
+                  direction={accountSortField === 'balance' ? accountSortOrder : 'asc'}
+                  onClick={() => handleAccountSort('balance')}
+                >
+                  Balance
+                </TableSortLabel>
               </TableCell>
               <TableCell sx={{ fontWeight: 600 }}>Recent Activity</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
-            {overview?.accounts.map(acc => (
+            {sortedAccounts.map(acc => (
               <TableRow key={acc.account.id}>
                 <TableCell>
                   <Box>
