@@ -105,13 +105,28 @@ export default function OpsDashboardPage() {
   const balanceHistory = (() => {
     if (!overview) return []
 
-    // Collect all transactions with their account info
+    // Collect all transactions with their account info and starting balance
     const allTxs: Array<{
       tx: Transaction
       accountId: number
     }> = []
 
+    // Calculate starting balance for each account (before recent transactions)
+    const startingBalances = new Map<number, number>()
+
     overview.accounts.forEach(acc => {
+      // Current balance = starting balance + net change from recent transactions
+      // So: starting balance = current balance - net change
+      let netChange = 0
+      acc.recent_transactions.forEach(tx => {
+        if (tx.type === 'deposit' || tx.type === 'transfer_in') {
+          netChange += tx.amount
+        } else {
+          netChange -= tx.amount
+        }
+      })
+      startingBalances.set(acc.account.id, acc.account.balance - netChange)
+
       acc.recent_transactions.forEach(tx => {
         allTxs.push({ tx, accountId: acc.account.id })
       })
@@ -120,7 +135,7 @@ export default function OpsDashboardPage() {
     // Sort by timestamp (oldest first)
     allTxs.sort((a, b) => new Date(a.tx.created_at).getTime() - new Date(b.tx.created_at).getTime())
 
-    // Calculate cumulative balance over time
+    // Calculate cumulative balance over time starting from the calculated starting balance
     const history: Array<{
       timestamp: string
       date: string
@@ -128,7 +143,7 @@ export default function OpsDashboardPage() {
     }> = []
 
     // Track balance per account as we go through transactions
-    const balanceByAccount = new Map(overview.accounts.map(a => [a.account.id, 0]))
+    const balanceByAccount = new Map(startingBalances)
 
     allTxs.forEach(({ tx, accountId }) => {
       // Apply this transaction
