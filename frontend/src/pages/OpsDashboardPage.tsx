@@ -274,72 +274,6 @@ export default function OpsDashboardPage() {
         </Alert>
       )}
 
-      {/* Balance Over Time Chart */}
-      {balanceHistory.length > 0 && (
-        <Card sx={{ mb: 4 }}>
-          <CardContent>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-              <Typography variant="h5" sx={{ fontWeight: 600 }}>
-                {chartAccountFilter
-                  ? `${overview?.accounts.find(a => a.account.id === Number(chartAccountFilter))?.account.owner_name}'s Balance Over Time`
-                  : 'Total Balance Over Time'}
-              </Typography>
-              <FormControl sx={{ minWidth: 200 }}>
-                <InputLabel>Select Account</InputLabel>
-                <Select
-                  value={chartAccountFilter}
-                  onChange={(e) => setChartAccountFilter(e.target.value)}
-                  label="Select Account"
-                >
-                  <MenuItem value="">All Accounts (Total)</MenuItem>
-                  {overview?.accounts.map(acc => (
-                    <MenuItem key={acc.account.id} value={acc.account.id}>
-                      {acc.account.owner_name}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-            </Box>
-            <ResponsiveContainer width="100%" height={300}>
-              <LineChart data={balanceHistory} margin={{ top: 5, right: 30, left: 0, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis
-                  dataKey="date"
-                  tick={{ fontSize: 12 }}
-                  angle={-45}
-                  textAnchor="end"
-                  height={80}
-                />
-                <YAxis
-                  tick={{ fontSize: 12 }}
-                  label={{ value: 'Balance (cents)', angle: -90, position: 'insideLeft' }}
-                />
-                <Tooltip
-                  formatter={(value) => formatCents(Number(value))}
-                  labelFormatter={(label) => `Time: ${label}`}
-                  contentStyle={{ backgroundColor: '#f4f4f4', border: '1px solid #ccc' }}
-                />
-                <Legend />
-                <Line
-                  type="monotone"
-                  dataKey="balance"
-                  stroke="#494fdf"
-                  dot={{ fill: '#494fdf', r: 4 }}
-                  activeDot={{ r: 6 }}
-                  name={
-                    chartAccountFilter
-                      ? `${overview?.accounts.find(a => a.account.id === Number(chartAccountFilter))?.account.owner_name}'s Balance`
-                      : 'Total Balance'
-                  }
-                  isAnimationActive={false}
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-      )}
-
-
       {/* Accounts Table */}
       <Typography variant="h5" sx={{ mb: 2, fontWeight: 600 }}>
         Accounts Summary
@@ -422,6 +356,71 @@ export default function OpsDashboardPage() {
           </TableBody>
         </Table>
       </TableContainer>
+
+      {/* Balance Over Time Chart */}
+      {balanceHistory.length > 0 && (
+        <Card sx={{ mb: 4, mt: 4 }}>
+          <CardContent>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+              <Typography variant="h5" sx={{ fontWeight: 600 }}>
+                {chartAccountFilter
+                  ? `${overview?.accounts.find(a => a.account.id === Number(chartAccountFilter))?.account.owner_name}'s Balance Over Time`
+                  : 'Total Balance Over Time'}
+              </Typography>
+              <FormControl sx={{ minWidth: 200 }}>
+                <InputLabel>Select Account</InputLabel>
+                <Select
+                  value={chartAccountFilter}
+                  onChange={(e) => setChartAccountFilter(e.target.value)}
+                  label="Select Account"
+                >
+                  <MenuItem value="">All Accounts (Total)</MenuItem>
+                  {overview?.accounts.map(acc => (
+                    <MenuItem key={acc.account.id} value={acc.account.id}>
+                      {acc.account.owner_name}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </Box>
+            <ResponsiveContainer width="100%" height={300}>
+              <LineChart data={balanceHistory} margin={{ top: 5, right: 30, left: 0, bottom: 5 }}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis
+                  dataKey="date"
+                  tick={{ fontSize: 12 }}
+                  angle={-45}
+                  textAnchor="end"
+                  height={80}
+                />
+                <YAxis
+                  tick={{ fontSize: 12 }}
+                  label={{ value: 'Balance (cents)', angle: -90, position: 'insideLeft' }}
+                />
+                <Tooltip
+                  formatter={(value) => formatCents(Number(value))}
+                  labelFormatter={(label) => `Time: ${label}`}
+                  contentStyle={{ backgroundColor: '#f4f4f4', border: '1px solid #ccc' }}
+                />
+                <Legend />
+                <Line
+                  type="monotone"
+                  dataKey="balance"
+                  stroke="#494fdf"
+                  dot={{ fill: '#494fdf', r: 4 }}
+                  activeDot={{ r: 6 }}
+                  name={
+                    chartAccountFilter
+                      ? `${overview?.accounts.find(a => a.account.id === Number(chartAccountFilter))?.account.owner_name}'s Balance`
+                      : 'Total Balance'
+                  }
+                  isAnimationActive={false}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Transaction List */}
       <Typography variant="h5" sx={{ mb: 2, fontWeight: 600 }}>
