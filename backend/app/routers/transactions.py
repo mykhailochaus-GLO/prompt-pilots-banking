@@ -17,9 +17,11 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import CurrentUser, get_current_user, require_account_access
+from app.models import Account, Transaction
 from app.schemas import (
     AccountOut,
     AmountRequest,
+    TransactionOut,
     TransactionPage,
     TransferCreate,
     TransferResult,
@@ -28,7 +30,6 @@ from app.schemas import (
 router = APIRouter(prefix="/api", tags=["transactions (UC2 / UC3)"])
 
 NOT_IMPLEMENTED_UC2 = HTTPException(status_code=501, detail="Not implemented — owned by UC2")
-NOT_IMPLEMENTED_UC3 = HTTPException(status_code=501, detail="Not implemented — owned by UC3")
 
 
 # ---------- UC2: money movement ----------
@@ -82,4 +83,36 @@ def list_transactions(
     user: CurrentUser = Depends(require_account_access),
 ):
     """Full transaction history for an account, newest first, paginated."""
-    raise NOT_IMPLEMENTED_UC3
+    account = db.get(Account, account_id)
+    if account is None:
+        raise HTTPException(status_code=404, detail="Account not found")
+
+    query = db.query(Transaction).filter(Transaction.account_id == account_id)
+    total = query.count()
+    items = (
+        query.order_by(Transaction.created_at.desc(), Transaction.id.desc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
+
+    # Resolve counterparty owner names in one query so the UI can label
+    # transfers by name instead of by raw account id.
+    counterparty_ids = {t.counterparty_account_id for t in items} - {None}
+    names: dict[int, str] = (
+        dict(
+            db.query(Account.id, Account.owner_name)
+            .filter(Account.id.in_(counterparty_ids))
+            .all()
+        )
+        if counterparty_ids
+        else {}
+    )
+
+    out = []
+    for tx in items:
+        item = TransactionOut.model_validate(tx)
+        item.counterparty_name = names.get(tx.counterparty_account_id)
+        out.append(item)
+
+    return TransactionPage(items=out, total=total)

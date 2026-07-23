@@ -106,6 +106,11 @@ class TransactionOut(BaseModel):
     type: TransactionType
     amount: int
     counterparty_account_id: int | None
+    # Owner name of the counterparty account, resolved server-side so clients
+    # can label transfers without reading accounts they may not access.
+    # Optional (defaults to None) — endpoints that serialize plain ORM rows
+    # simply leave it unset.
+    counterparty_name: str | None = None
     created_at: datetime
 
 

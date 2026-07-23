@@ -225,7 +225,8 @@ def test_ops_passes_every_auth_check(ops_client, bob):
     assert ops_client.get(f"/api/accounts/{bob_account['id']}").status_code == 200
     # Unimplemented stubs answer 501 — that is the auth layer letting them through.
     assert ops_client.get("/api/ops/overview").status_code == 501
-    assert ops_client.get(f"/api/accounts/{bob_account['id']}/transactions").status_code == 501
+    # UC3 is implemented, so ops reads any account's history for real.
+    assert ops_client.get(f"/api/accounts/{bob_account['id']}/transactions").status_code == 200
 
 
 # ---------- Public endpoints ----------
