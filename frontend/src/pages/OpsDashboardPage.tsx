@@ -108,39 +108,42 @@ export default function OpsDashboardPage() {
     // Collect all transactions with their account info
     const allTxs: Array<{
       tx: Transaction
-      account: typeof overview.accounts[0]['account']
+      accountId: number
     }> = []
 
     overview.accounts.forEach(acc => {
       acc.recent_transactions.forEach(tx => {
-        allTxs.push({ tx, account: acc.account })
+        allTxs.push({ tx, accountId: acc.account.id })
       })
     })
 
-    // Sort by timestamp
+    // Sort by timestamp (oldest first)
     allTxs.sort((a, b) => new Date(a.tx.created_at).getTime() - new Date(b.tx.created_at).getTime())
 
     // Calculate cumulative balance over time
-    const balanceByTimestamp: Map<string, number> = new Map()
-    const startingBalances = new Map(overview.accounts.map(a => [a.account.id, a.account.balance]))
+    const history: Array<{
+      timestamp: string
+      date: string
+      balance: number
+    }> = []
 
-    allTxs.forEach(({ tx, account }) => {
-      const key = new Date(tx.created_at).toISOString()
-      const currentBalance = startingBalances.get(account.id) || 0
+    // Track balance per account as we go through transactions
+    const balanceByAccount = new Map(overview.accounts.map(a => [a.account.id, 0]))
 
+    allTxs.forEach(({ tx, accountId }) => {
+      // Apply this transaction
+      const currentBalance = balanceByAccount.get(accountId) || 0
       if (tx.type === 'deposit' || tx.type === 'transfer_in') {
-        startingBalances.set(account.id, currentBalance + tx.amount)
+        balanceByAccount.set(accountId, currentBalance + tx.amount)
       } else {
-        startingBalances.set(account.id, currentBalance - tx.amount)
+        balanceByAccount.set(accountId, currentBalance - tx.amount)
       }
 
-      const totalBalance = Array.from(startingBalances.values()).reduce((a, b) => a + b, 0)
-      balanceByTimestamp.set(key, totalBalance)
-    })
+      // Calculate total balance across all accounts
+      const totalBalance = Array.from(balanceByAccount.values()).reduce((a, b) => a + b, 0)
+      const timestamp = new Date(tx.created_at).toISOString()
 
-    // Convert to array for chart
-    const history = Array.from(balanceByTimestamp.entries())
-      .map(([timestamp, balance]) => ({
+      history.push({
         timestamp,
         date: new Date(timestamp).toLocaleString('en-US', {
           month: '2-digit',
@@ -148,9 +151,9 @@ export default function OpsDashboardPage() {
           hour: '2-digit',
           minute: '2-digit',
         }),
-        balance,
-      }))
-      .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())
+        balance: totalBalance,
+      })
+    })
 
     return history
   })()
