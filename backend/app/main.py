@@ -7,6 +7,7 @@ OpenAPI docs: http://localhost:8000/docs
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.bootstrap import ensure_users
 from app.database import Base, engine
 from app import models  # noqa: F401 — registers models with Base before create_all
 from app.routers import accounts, auth, ops, transactions
@@ -30,8 +31,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Create tables on startup (simple approach — no migrations needed locally).
+# Create tables on startup (simple approach — no migrations needed locally),
+# then migrate legacy credentials and make sure a Bank Operations user exists.
 Base.metadata.create_all(bind=engine)
+ensure_users(engine)
 
 app.include_router(auth.router)
 app.include_router(accounts.router)

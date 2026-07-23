@@ -1,21 +1,17 @@
-"""UC1 tests — account creation, listing, and balance lookup."""
+"""UC1 tests — account creation, listing, and balance lookup.
+
+Accounts are opened and listed by Bank Operations, so these run through the
+authenticated `ops_client` fixture from conftest.py.
+"""
 
 import pytest
-from fastapi.testclient import TestClient
 
 from app.database import SessionLocal
-from app.main import app
 from app.models import Transaction, TransactionType
 
 
-@pytest.fixture(scope="module")
-def client():
-    with TestClient(app) as c:
-        yield c
-
-
-def test_create_account_with_initial_deposit(client):
-    resp = client.post(
+def test_create_account_with_initial_deposit(ops_client):
+    resp = ops_client.post(
         "/api/accounts",
         json={"owner_name": "Dana Test", "password": "dana1234", "initial_deposit": 10_000},
     )
@@ -41,8 +37,8 @@ def test_create_account_with_initial_deposit(client):
         db.close()
 
 
-def test_create_account_without_deposit_has_no_transaction(client):
-    resp = client.post("/api/accounts", json={"owner_name": "Zero Balance", "password": "zero1234"})
+def test_create_account_without_deposit_has_no_transaction(ops_client):
+    resp = ops_client.post("/api/accounts", json={"owner_name": "Zero Balance", "password": "zero1234"})
     assert resp.status_code == 201
     body = resp.json()
     assert body["balance"] == 0
@@ -59,8 +55,8 @@ def test_create_account_without_deposit_has_no_transaction(client):
         db.close()
 
 
-def test_create_account_with_overdraft_limit(client):
-    resp = client.post(
+def test_create_account_with_overdraft_limit(ops_client):
+    resp = ops_client.post(
         "/api/accounts",
         json={"owner_name": "Overdraft User", "password": "over1234", "allowed_limit": -50_000},
     )
@@ -68,28 +64,28 @@ def test_create_account_with_overdraft_limit(client):
     assert resp.json()["allowed_limit"] == -50_000
 
 
-def test_list_accounts_includes_created(client):
-    created = client.post(
+def test_list_accounts_includes_created(ops_client):
+    created = ops_client.post(
         "/api/accounts", json={"owner_name": "Listed User", "password": "list1234", "initial_deposit": 500}
     ).json()
-    listed = client.get("/api/accounts").json()
+    listed = ops_client.get("/api/accounts").json()
     ids = [a["id"] for a in listed]
     assert created["id"] in ids
     # Ordered by id ascending.
     assert ids == sorted(ids)
 
 
-def test_get_account_returns_balance(client):
-    created = client.post(
+def test_get_account_returns_balance(ops_client):
+    created = ops_client.post(
         "/api/accounts", json={"owner_name": "Balance User", "password": "bala1234", "initial_deposit": 123_45}
     ).json()
-    resp = client.get(f"/api/accounts/{created['id']}")
+    resp = ops_client.get(f"/api/accounts/{created['id']}")
     assert resp.status_code == 200
     assert resp.json()["balance"] == 123_45
 
 
-def test_get_unknown_account_returns_404(client):
-    resp = client.get("/api/accounts/999999")
+def test_get_unknown_account_returns_404(ops_client):
+    resp = ops_client.get("/api/accounts/999999")
     assert resp.status_code == 404
     assert resp.json()["detail"] == "Account not found"
 
@@ -104,5 +100,5 @@ def test_get_unknown_account_returns_404(client):
         {"owner_name": "X", "password": "pass1234", "allowed_limit": 100},  # positive limit not allowed
     ],
 )
-def test_validation_errors(client, payload):
-    assert client.post("/api/accounts", json=payload).status_code == 422
+def test_validation_errors(ops_client, payload):
+    assert ops_client.post("/api/accounts", json=payload).status_code == 422

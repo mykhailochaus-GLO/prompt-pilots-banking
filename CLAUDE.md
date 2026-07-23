@@ -26,21 +26,38 @@ Both servers must run simultaneously; the Vite dev server proxies `/api/*` to
 - **Backend**: Python FastAPI + SQLAlchemy + SQLite (`backend/bank.db`, created
   automatically). Money is **integer cents** everywhere.
   - `app/main.py` — app entry, CORS, router registration, `/api/health`
-  - `app/models.py` — `Account`, `Transaction` tables (shared schema)
+  - `app/models.py` — `User`, `Account`, `Transaction` tables (shared schema).
+    `users` holds every sign-in (one row per customer, linked to their account
+    via `account_id`; ops rows have `account_id = NULL`)
   - `app/schemas.py` — Pydantic request/response models (**the frozen API contract**)
   - `app/routers/` — one router per endpoint group; stubs return 501
+  - `app/security.py` — password hashing + JWT create/decode (HS256,
+    `JWT_SECRET` / `ACCESS_TOKEN_EXPIRE_MINUTES` / `REFRESH_TOKEN_EXPIRE_DAYS`
+    from `backend/.env`)
+  - `app/deps.py` — auth dependencies: `get_current_user`, `require_ops`,
+    `require_account_access`. Every endpoint except `/api/health` and
+    `/api/auth/*` needs a valid access token (401 without one); ops-only
+    endpoints and other customers' accounts answer 403.
+  - `app/bootstrap.py` — `ensure_users()`, run on startup: migrates any legacy
+    `accounts.password_hash` credentials into `users` and creates the first
+    Bank Operations user from `OPS_USERNAME`/`OPS_PASSWORD` (bootstrap only —
+    an existing ops row is never overwritten)
   - `app/services/claude_client.py` — Claude API stub for UC4
-  - `app/seed.py` — demo data (3 accounts, 8 transactions incl. a suspicious burst)
+  - `app/seed.py` — demo data (3 accounts + their logins, 8 transactions incl.
+    a suspicious burst)
 - **Frontend**: React + TypeScript + MUI (Vite).
   - `src/theme.ts` — MUI theme from `docs/DESIGN.md` (Revolut-style tokens)
   - `src/api/client.ts` — typed API client mirroring `schemas.py`
   - `src/auth.tsx` — role context: `customer` (own account only) vs `ops`
-    (full access). Sign-in on `src/pages/LoginPage.tsx` via
-    `POST /api/auth/login`: customers use owner name + password (set by ops
-    when opening the account); ops uses `OPS_USERNAME`/`OPS_PASSWORD` from
-    `backend/.env` (default `ops`/`ops123`). Demo-grade: the login endpoint
-    validates credentials but the rest of the API stays open (no tokens).
+    (full access). One sign-in form on `src/pages/LoginPage.tsx` posts
+    username + password to `POST /api/auth/login`; the **backend** decides the
+    role from the matching `users` row, so nobody picks a persona on the
+    client. Customers use their account owner name (password set by ops when
+    opening the account); ops signs in as `ops`/`ops123` by default.
     Seeded customer passwords: `alice123`, `bob123`, `carol123`.
+  - `src/api/tokens.ts` — JWT storage; `src/api/client.ts` attaches
+    `Authorization: Bearer <access token>` to every request, silently refreshes
+    on 401, and signs the user out when refresh fails.
   - `src/App.tsx` — shell + role-based nav + routes (`/ops` is ops-only)
   - `src/pages/` — one page per use case (placeholders until implemented)
 - **AI**: UC4 calls the Claude API via the official `anthropic` SDK, model
@@ -52,7 +69,9 @@ Both servers must run simultaneously; the Vite dev server proxies `/api/*` to
    are the **frozen contract**. You may extend (add fields/endpoints), never
    rename or change types of existing ones.
 2. The DB schema in `models.py` is shared. Add columns/tables if needed; never
-   alter or drop existing columns.
+   alter or drop existing columns. (One deliberate exception, already done:
+   `accounts.password_hash` was removed when credentials moved to the `users`
+   table — `app/bootstrap.py` migrates existing databases automatically.)
 3. All amounts are integer cents. Use `formatCents()` on the frontend.
 4. Replace only the `raise NOT_IMPLEMENTED` bodies in your own router and the
    content of your own page component.
@@ -60,6 +79,12 @@ Both servers must run simultaneously; the Vite dev server proxies `/api/*` to
    For `customer` users, scope all views and actions to `user.accountId`;
    `ops` users get full functionality. Each UC plan has a
    "Role scoping" section with specifics.
+6. **Auth dependencies are shared infrastructure**: keep the
+   `Depends(require_ops)` / `Depends(require_account_access)` /
+   `Depends(get_current_user)` parameters already on your handlers when you
+   implement them. `require_account_access` has already verified the caller
+   owns the `{account_id}` in the path; for ids that arrive in the request body
+   (e.g. `from_account_id` on transfers) check `user.can_access(id)` yourself.
 
 ## Ownership map
 

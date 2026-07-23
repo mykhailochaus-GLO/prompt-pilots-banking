@@ -7,8 +7,9 @@ Idempotent: skips seeding if any account already exists.
 
 from datetime import timedelta
 
+from app.bootstrap import ensure_users
 from app.database import Base, SessionLocal, engine
-from app.models import Account, Transaction, TransactionType, utcnow
+from app.models import Account, Transaction, TransactionType, User, UserRole, utcnow
 from app.security import hash_password
 
 # Demo sign-in passwords (documented in README.md):
@@ -22,16 +23,25 @@ def seed() -> None:
     try:
         if db.query(Account).first() is not None:
             print("Database already has accounts — skipping seed.")
+            # Still make sure the ops user and any missing customer logins exist.
+            ensure_users(engine)
             return
 
-        alice = Account(owner_name="Alice Johnson", password_hash=hash_password("alice123"),
-                        balance=250_000, allowed_limit=0)
-        bob = Account(owner_name="Bob Smith", password_hash=hash_password("bob123"),
-                      balance=48_000, allowed_limit=-50_000)
-        carol = Account(owner_name="Carol Diaz", password_hash=hash_password("carol123"),
-                        balance=1_200_000, allowed_limit=0)
+        alice = Account(owner_name="Alice Johnson", balance=250_000, allowed_limit=0)
+        bob = Account(owner_name="Bob Smith", balance=48_000, allowed_limit=-50_000)
+        carol = Account(owner_name="Carol Diaz", balance=1_200_000, allowed_limit=0)
         db.add_all([alice, bob, carol])
         db.flush()
+
+        # Sign-in credentials for both user types live in the users table.
+        db.add_all([
+            User(username=alice.owner_name, password_hash=hash_password("alice123"),
+                 role=UserRole.customer, account_id=alice.id),
+            User(username=bob.owner_name, password_hash=hash_password("bob123"),
+                 role=UserRole.customer, account_id=bob.id),
+            User(username=carol.owner_name, password_hash=hash_password("carol123"),
+                 role=UserRole.customer, account_id=carol.id),
+        ])
 
         now = utcnow()
         txs = [
@@ -61,6 +71,9 @@ def seed() -> None:
               f"and {db.query(Transaction).count()} transactions.")
     finally:
         db.close()
+
+    # Creates the Bank Operations user (ops / ops123 unless overridden).
+    ensure_users(engine)
 
 
 if __name__ == "__main__":

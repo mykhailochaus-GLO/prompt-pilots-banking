@@ -4,10 +4,77 @@
  * Types mirror backend/app/schemas.py; endpoints mirror the FastAPI routers.
  * All monetary amounts are integer cents. Unimplemented backend endpoints
  * return HTTP 501 until the owning student implements them.
+ *
+ * Auth: every request carries the JWT access token from api/tokens.ts. When
+ * the backend answers 401 the client silently swaps the refresh token for a
+ * new pair (once, shared by all concurrent requests) and replays the request;
+ * if that fails the session is cleared and an `auth:logout` event signs the
+ * user out (see src/auth.tsx).
  */
-import axios from 'axios'
+import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios'
+import { AUTH_LOGOUT_EVENT, clearTokens, getTokens, setTokens } from './tokens'
 
 export const api = axios.create({ baseURL: '/api' })
+
+/** Endpoints that must never carry (or refresh) an access token. */
+const AUTH_FREE_PATHS = ['/auth/login', '/auth/refresh']
+
+const isAuthFree = (url?: string) => AUTH_FREE_PATHS.some((path) => url?.includes(path))
+
+api.interceptors.request.use((config) => {
+  const tokens = getTokens()
+  if (tokens && !isAuthFree(config.url)) {
+    config.headers.Authorization = `Bearer ${tokens.access_token}`
+  }
+  return config
+})
+
+/** In-flight refresh, so parallel 401s trigger only one /auth/refresh call. */
+let refreshInFlight: Promise<string> | null = null
+
+function runRefresh(refreshToken: string): Promise<string> {
+  refreshInFlight ??= axios
+    .post<TokenPair>('/api/auth/refresh', { refresh_token: refreshToken })
+    .then((resp) => {
+      setTokens(resp.data)
+      return resp.data.access_token
+    })
+    .finally(() => {
+      refreshInFlight = null
+    })
+  return refreshInFlight
+}
+
+function endSession() {
+  clearTokens()
+  window.dispatchEvent(new Event(AUTH_LOGOUT_EVENT))
+}
+
+api.interceptors.response.use(
+  (response) => response,
+  async (error: AxiosError) => {
+    const original = error.config as (InternalAxiosRequestConfig & { _retried?: boolean }) | undefined
+    if (error.response?.status !== 401 || !original || original._retried || isAuthFree(original.url)) {
+      return Promise.reject(error)
+    }
+
+    const tokens = getTokens()
+    if (!tokens) {
+      endSession()
+      return Promise.reject(error)
+    }
+
+    original._retried = true
+    try {
+      const accessToken = await runRefresh(tokens.refresh_token)
+      original.headers.Authorization = `Bearer ${accessToken}`
+      return api(original)
+    } catch {
+      endSession()
+      return Promise.reject(error)
+    }
+  },
+)
 
 // ---------- Types (mirror app/schemas.py) ----------
 
@@ -29,13 +96,29 @@ export interface AccountCreate {
 }
 
 export interface LoginRequest {
-  role: 'customer' | 'ops'
   username: string
   password: string
+  /** Deprecated — the backend derives the role from the user record. */
+  role?: 'customer' | 'ops'
 }
 
-export interface LoginResponse {
+export interface TokenPair {
+  access_token: string
+  refresh_token: string
+  token_type: string
+  /** Access token lifetime in seconds. */
+  expires_in: number
+}
+
+export interface LoginResponse extends TokenPair {
   role: 'customer' | 'ops'
+  account: Account | null
+}
+
+export interface MeResponse {
+  user_id: number
+  role: 'customer' | 'ops'
+  name: string
   account: Account | null
 }
 
@@ -91,6 +174,9 @@ export interface AnalyzeResponse {
 
 export const getHealth = () => api.get<{ status: string }>('/health')
 export const login = (body: LoginRequest) => api.post<LoginResponse>('/auth/login', body)
+export const refreshTokens = (refresh_token: string) =>
+  api.post<TokenPair>('/auth/refresh', { refresh_token })
+export const getMe = () => api.get<MeResponse>('/auth/me')
 
 // ---------- UC1: accounts ----------
 

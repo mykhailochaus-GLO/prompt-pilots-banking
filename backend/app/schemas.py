@@ -39,13 +39,40 @@ class AccountOut(BaseModel):
 # ---------- Auth (shared) ----------
 
 class LoginRequest(BaseModel):
-    role: str = Field(description='one of: "customer", "ops"')
     username: str = Field(min_length=1, description="owner_name for customers; ops username for ops")
     password: str = Field(min_length=1)
+    # Deprecated: the role now comes from the user record, so this is ignored.
+    # Kept optional so older clients keep working.
+    role: str | None = Field(default=None, deprecated=True, description="ignored")
 
 
 class LoginResponse(BaseModel):
     role: str
+    # Present only for customers.
+    account: AccountOut | None = None
+    # JWTs — send the access token as `Authorization: Bearer <token>` on every
+    # other API call; use the refresh token at POST /api/auth/refresh.
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+    expires_in: int = Field(description="Access token lifetime in seconds")
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: str
+
+
+class TokenPair(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+    expires_in: int = Field(description="Access token lifetime in seconds")
+
+
+class MeResponse(BaseModel):
+    user_id: int
+    role: str
+    name: str
     # Present only for customers.
     account: AccountOut | None = None
 
