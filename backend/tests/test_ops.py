@@ -1,36 +1,49 @@
-"""Tests for UC4 ops endpoints."""
+"""Tests for UC4 ops endpoints.
+
+Both endpoints are Bank Operations only, so tests use the authenticated
+`ops_client` fixture from conftest.py.
+"""
 
 from unittest.mock import patch
 
 import pytest
-from fastapi.testclient import TestClient
 
-from app.database import get_db
-from app.main import app
-from app.models import Account, Transaction, TransactionType
 from app.schemas import AnalyzeResponse, SuspiciousActivityFlag
 
 
 @pytest.fixture(scope="module")
-def client():
-    with TestClient(app) as c:
-        yield c
+def seeded_account(ops_client):
+    """Ensure at least one account (with a deposit transaction) exists."""
+    created = ops_client.post(
+        "/api/accounts",
+        json={
+            "owner_name": "Ops Test Dana",
+            "password": "dana1234",
+            "initial_deposit": 50_00,
+        },
+    )
+    assert created.status_code == 201, created.text
+    return created.json()
 
 
-def test_overview_returns_accounts(client):
+def test_overview_requires_auth(client):
+    """Overview rejects unauthenticated requests."""
+    assert client.get("/api/ops/overview").status_code == 401
+
+
+def test_overview_returns_accounts(ops_client, seeded_account):
     """Overview returns accounts from the database."""
-    response = client.get("/api/ops/overview")
+    response = ops_client.get("/api/ops/overview")
     assert response.status_code == 200
     data = response.json()
-    # Should have the seeded accounts (3) plus any created in auth tests (3)
     assert data["total_accounts"] >= 1
     assert data["total_balance"] >= 0
     assert len(data["accounts"]) >= 1
 
 
-def test_overview_returns_correct_structure(client):
+def test_overview_returns_correct_structure(ops_client, seeded_account):
     """Overview returns correct structure with accounts and transactions."""
-    response = client.get("/api/ops/overview")
+    response = ops_client.get("/api/ops/overview")
     assert response.status_code == 200
     data = response.json()
 
@@ -55,16 +68,16 @@ def test_overview_returns_correct_structure(client):
             assert "amount" in tx
 
 
-def test_analyze_no_key(client, monkeypatch):
+def test_analyze_no_key(ops_client, monkeypatch):
     """Analyze without API key returns 503."""
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
 
-    response = client.post("/api/ops/analyze", json={"account_id": None})
+    response = ops_client.post("/api/ops/analyze", json={"account_id": None})
     assert response.status_code == 503
     assert "not configured" in response.json()["detail"].lower()
 
 
-def test_analyze_with_key_mocked(client, monkeypatch):
+def test_analyze_with_key_mocked(ops_client, seeded_account, monkeypatch):
     """Analyze with API key calls Claude client (mocked)."""
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
 
@@ -82,7 +95,7 @@ def test_analyze_with_key_mocked(client, monkeypatch):
 
     with patch("app.routers.ops.claude_client.analyze_transactions") as mock:
         mock.return_value = canned_response
-        response = client.post("/api/ops/analyze", json={"account_id": None})
+        response = ops_client.post("/api/ops/analyze", json={"account_id": None})
         assert response.status_code == 200
         data = response.json()
         assert len(data["flags"]) == 1
@@ -100,7 +113,7 @@ def test_analyze_with_key_mocked(client, monkeypatch):
             assert "created_at" in call_args[0]
 
 
-def test_analyze_empty_when_no_flags(client, monkeypatch):
+def test_analyze_empty_when_no_flags(ops_client, monkeypatch):
     """Analyze returns empty flags list if nothing suspicious."""
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
 
@@ -108,7 +121,7 @@ def test_analyze_empty_when_no_flags(client, monkeypatch):
 
     with patch("app.routers.ops.claude_client.analyze_transactions") as mock:
         mock.return_value = canned_response
-        response = client.post("/api/ops/analyze", json={"account_id": None})
+        response = ops_client.post("/api/ops/analyze", json={"account_id": None})
         assert response.status_code == 200
         data = response.json()
         assert data["flags"] == []
