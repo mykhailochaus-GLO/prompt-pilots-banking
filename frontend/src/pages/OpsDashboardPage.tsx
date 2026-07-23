@@ -41,6 +41,7 @@ export default function OpsDashboardPage() {
   const [filterType, setFilterType] = useState<string>('')
   const [accountSortField, setAccountSortField] = useState<AccountSortField>('name')
   const [accountSortOrder, setAccountSortOrder] = useState<SortOrder>('asc')
+  const [chartAccountFilter, setChartAccountFilter] = useState<number | string>('')
 
   // Fetch overview on mount and poll every 5 seconds
   useEffect(() => {
@@ -154,8 +155,16 @@ export default function OpsDashboardPage() {
         balanceByAccount.set(accountId, currentBalance - tx.amount)
       }
 
-      // Calculate total balance across all accounts
-      const totalBalance = Array.from(balanceByAccount.values()).reduce((a, b) => a + b, 0)
+      // Calculate balance based on filter
+      let displayBalance: number
+      if (chartAccountFilter) {
+        // Show balance for specific account
+        displayBalance = balanceByAccount.get(Number(chartAccountFilter)) || 0
+      } else {
+        // Show total balance across all accounts
+        displayBalance = Array.from(balanceByAccount.values()).reduce((a, b) => a + b, 0)
+      }
+
       const timestamp = new Date(tx.created_at).toISOString()
 
       history.push({
@@ -166,7 +175,7 @@ export default function OpsDashboardPage() {
           hour: '2-digit',
           minute: '2-digit',
         }),
-        balance: totalBalance,
+        balance: displayBalance,
       })
     })
 
@@ -269,9 +278,28 @@ export default function OpsDashboardPage() {
       {balanceHistory.length > 0 && (
         <Card sx={{ mb: 4 }}>
           <CardContent>
-            <Typography variant="h5" sx={{ mb: 2, fontWeight: 600 }}>
-              Total Balance Over Time
-            </Typography>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+              <Typography variant="h5" sx={{ fontWeight: 600 }}>
+                {chartAccountFilter
+                  ? `${overview?.accounts.find(a => a.account.id === Number(chartAccountFilter))?.account.owner_name}'s Balance Over Time`
+                  : 'Total Balance Over Time'}
+              </Typography>
+              <FormControl sx={{ minWidth: 200 }}>
+                <InputLabel>Select Account</InputLabel>
+                <Select
+                  value={chartAccountFilter}
+                  onChange={(e) => setChartAccountFilter(e.target.value)}
+                  label="Select Account"
+                >
+                  <MenuItem value="">All Accounts (Total)</MenuItem>
+                  {overview?.accounts.map(acc => (
+                    <MenuItem key={acc.account.id} value={acc.account.id}>
+                      {acc.account.owner_name}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </Box>
             <ResponsiveContainer width="100%" height={300}>
               <LineChart data={balanceHistory} margin={{ top: 5, right: 30, left: 0, bottom: 5 }}>
                 <CartesianGrid strokeDasharray="3 3" />
@@ -298,7 +326,11 @@ export default function OpsDashboardPage() {
                   stroke="#494fdf"
                   dot={{ fill: '#494fdf', r: 4 }}
                   activeDot={{ r: 6 }}
-                  name="Total Balance"
+                  name={
+                    chartAccountFilter
+                      ? `${overview?.accounts.find(a => a.account.id === Number(chartAccountFilter))?.account.owner_name}'s Balance`
+                      : 'Total Balance'
+                  }
                   isAnimationActive={false}
                 />
               </LineChart>
