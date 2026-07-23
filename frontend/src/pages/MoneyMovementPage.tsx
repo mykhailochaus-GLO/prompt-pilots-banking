@@ -104,6 +104,13 @@ export default function MoneyMovementPage() {
     return null
   }
 
+  const getTransferError = (): string | null => {
+    const fromId = user?.role === 'customer' ? user.accountId : transferFromId
+    if (!fromId || !transferToId) return null
+    if (fromId === transferToId) return 'Cannot transfer to the same account'
+    return null
+  }
+
   // Set default account IDs for customers
   useEffect(() => {
     if (user?.role === 'customer' && accounts.length > 0) {
@@ -422,6 +429,12 @@ export default function MoneyMovementPage() {
               {transferToOptions}
             </Select>
 
+            {getTransferError() && (
+              <Alert severity="error" sx={{ mb: 2 }}>
+                {getTransferError()}
+              </Alert>
+            )}
+
             <TextField
               fullWidth
               label="Amount ($)"
@@ -438,7 +451,7 @@ export default function MoneyMovementPage() {
               fullWidth
               variant="contained"
               onClick={handleTransfer}
-              disabled={transferPending || !transferToId || !isValidAmount(transferAmount) || loadingAccounts}
+              disabled={transferPending || !transferToId || !isValidAmount(transferAmount) || !!getTransferError() || loadingAccounts}
               sx={{ height: 48 }}
             >
               {transferPending ? <CircularProgress size={24} /> : 'Transfer'}
