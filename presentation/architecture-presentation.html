@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Account &amp; Transaction Ledger — Architecture</title>
+<style>
+  @page { size: 1280px 720px; margin: 0; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { font-family: 'Inter', 'Segoe UI', -apple-system, sans-serif; background: #0d0d0f; color: #111; }
+
+  /* ---------- screen shell: one slide at a time + tab bar ---------- */
+  .stage {
+    height: calc(100vh - 78px);
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+  .deck { width: 1280px; height: 720px; flex: none; transform-origin: center center; }
+  .slide { display: none; }
+  .slide.active { display: flex; }
+
+  .tabbar {
+    position: fixed; bottom: 0; left: 0; right: 0; height: 78px;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    background: #0d0d0f; padding: 0 16px;
+  }
+  .tab, .navbtn {
+    font-family: inherit; cursor: pointer; border: 2px solid #333;
+    background: transparent; color: #aaa;
+    border-radius: 999px; padding: 9px 16px;
+    font-size: 13px; font-weight: 600; white-space: nowrap;
+  }
+  .tab:hover, .navbtn:hover { border-color: #666; color: #fff; }
+  .tab.on { background: #494fdf; border-color: #494fdf; color: #fff; }
+  .navbtn { padding: 9px 14px; font-size: 15px; }
+
+  /* ---------- slides ---------- */
+  .slide {
+    width: 1280px; height: 720px;
+    page-break-after: always;
+    position: relative; overflow: hidden;
+    background: #fff;
+    padding: 56px 72px;
+    flex-direction: column;
+  }
+
+  .kicker {
+    display: inline-block; align-self: flex-start;
+    background: #111; color: #fff;
+    border-radius: 999px; padding: 8px 22px;
+    font-size: 14px; font-weight: 600; letter-spacing: 0.08em;
+    text-transform: uppercase; margin-bottom: 18px;
+  }
+  .kicker.cobalt { background: #494fdf; }
+  h1 { font-size: 54px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
+  h2 { font-size: 40px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 24px; }
+  h3 { font-size: 19px; font-weight: 700; margin-bottom: 8px; }
+  p, li { font-size: 17px; line-height: 1.55; color: #333; }
+  li { margin-bottom: 8px; }
+  ul { padding-left: 22px; }
+  code {
+    font-family: 'JetBrains Mono', 'Consolas', monospace;
+    font-size: 0.9em; background: #eef0f4; border-radius: 6px; padding: 1px 6px; color: #23264a;
+  }
+  .card { background: #f6f7f9; border-radius: 20px; padding: 22px 26px; }
+  .card.dark { background: #111; color: #fff; }
+  .card.dark p, .card.dark li { color: #ccc; }
+  .card.dark code { background: #2a2a2e; color: #aeb2ff; }
+  .card.cobalt { background: #494fdf; color: #fff; }
+  .card.cobalt p, .card.cobalt li, .card.cobalt h3 { color: #fff; }
+  .cols { display: flex; gap: 24px; flex: 1; }
+  .cols > div { flex: 1; }
+  .footer {
+    position: absolute; bottom: 28px; left: 72px; right: 72px;
+    display: flex; justify-content: space-between;
+    font-size: 13px; color: #999;
+  }
+  .accent { color: #494fdf; }
+  .tag {
+    display: inline-block; border: 2px solid #111; border-radius: 999px;
+    padding: 4px 14px; font-size: 13px; font-weight: 600; margin: 3px 4px 3px 0;
+  }
+  .tag.on { background: #494fdf; border-color: #494fdf; color: #fff; }
+
+  .compact li { font-size: 15px; margin-bottom: 6px; }
+  .compact { padding: 18px 24px; }
+
+  /* component-flow slide */
+  .diagram { display: flex; align-items: stretch; gap: 0; flex: 1; margin-top: 8px; }
+  .node { border-radius: 20px; padding: 20px 22px; display: flex; flex-direction: column; justify-content: center; }
+  .node h3 { font-size: 21px; }
+  .node p { font-size: 14.5px; }
+  .node ul { padding-left: 18px; margin-top: 6px; }
+  .node li { font-size: 14px; margin-bottom: 4px; }
+  .arrow {
+    align-self: center; padding: 0 14px; text-align: center;
+    font-size: 13px; font-weight: 600; color: #494fdf; white-space: nowrap;
+  }
+  .arrow .line { font-size: 26px; line-height: 1; color: #494fdf; }
+
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 10px 14px; font-size: 15.5px; border-bottom: 1px solid #e3e5ea; }
+  th { font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: #666; }
+
+  .title-slide { background: #111; color: #fff; justify-content: center; }
+  .title-slide h1 { font-size: 66px; color: #fff; max-width: 900px; }
+  .title-slide p { color: #bbb; font-size: 21px; margin-top: 22px; max-width: 760px; }
+  .title-slide .footer { color: #666; }
+  .pill-row { margin-top: 40px; }
+  .pill-row .tag { border-color: #444; color: #ddd; }
+  .pill-row .tag.on { border-color: #494fdf; color: #fff; }
+
+  /* ---------- architecture diagram (slide 2) ---------- */
+  .archwrap { position: relative; flex: 1; margin-top: 6px; }
+  .harrow { position: absolute; height: 0; border-top: 2.5px solid #494fdf; }
+  .harrow::after {
+    content: ''; position: absolute; right: -9px; top: -7px;
+    border-left: 9px solid #494fdf;
+    border-top: 5.5px solid transparent; border-bottom: 5.5px solid transparent;
+  }
+  .dbox {
+    position: absolute; border-radius: 20px; padding: 16px 18px;
+    background: #f6f7f9;
+  }
+  .dbox h4 { font-size: 17px; font-weight: 800; margin-bottom: 2px; }
+  .dbox .sub { font-size: 12px; font-weight: 600; color: #888; margin-bottom: 10px; }
+  .dbox ul { list-style: none; padding: 0; }
+  .dbox li { font-size: 12.5px; margin-bottom: 5px; line-height: 1.35; color: #444; }
+  .dbox code { font-size: 11.5px; }
+  .dbox.dark { background: #111; }
+  .dbox.dark h4 { color: #fff; }
+  .dbox.dark .sub { color: #888; }
+  .dbox.dark li { color: #bbb; }
+  .dbox.dark code { background: #2a2a2e; color: #aeb2ff; }
+  .dbox.cobalt { background: #494fdf; }
+  .dbox.cobalt h4, .dbox.cobalt li { color: #fff; }
+  .dbox.cobalt .sub { color: #c9cbff; }
+  .dbox.cobalt code { background: rgba(0,0,0,0.25); color: #fff; }
+  .inner {
+    border-radius: 12px; background: #232327; padding: 9px 12px; margin-bottom: 8px;
+  }
+  .inner b { display: block; font-size: 12.5px; color: #fff; margin-bottom: 2px; }
+  .inner span { font-size: 11.5px; color: #9a9aa2; line-height: 1.3; display: block; }
+  .inner.cob { background: #494fdf; }
+  .inner.cob span { color: #d4d5ff; }
+  .wlabel {
+    position: absolute; font-size: 11.5px; font-weight: 700; color: #494fdf;
+    text-align: center; line-height: 1.3;
+  }
+  .persona {
+    display: inline-block; background: #494fdf; color: #fff; border-radius: 999px;
+    padding: 3px 12px; font-size: 12px; font-weight: 700; margin: 2px 0;
+  }
+  .persona.ghost { background: #111; }
+
+  /* ---------- ER diagram (slide 3) ---------- */
+  .ent {
+    position: absolute; border-radius: 16px; overflow: hidden;
+    background: #fff; border: 2px solid #e3e5ea;
+  }
+  .ent header {
+    background: #111; color: #fff; padding: 9px 16px;
+    font-size: 15px; font-weight: 800;
+  }
+  .ent header span { font-weight: 500; font-size: 11.5px; color: #999; margin-left: 8px; }
+  .ent .row {
+    display: flex; align-items: center; gap: 8px;
+    padding: 5px 14px; border-bottom: 1px solid #eef0f4;
+    font-size: 12.5px;
+  }
+  .ent .row:last-child { border-bottom: none; }
+  .ent .col { font-family: 'JetBrains Mono', 'Consolas', monospace; font-size: 12px; color: #23264a; }
+  .ent .typ { color: #999; font-size: 11px; margin-left: auto; }
+  .key {
+    flex: none; font-size: 9.5px; font-weight: 800; border-radius: 999px;
+    padding: 1.5px 7px; letter-spacing: 0.04em;
+  }
+  .key.pk { background: #494fdf; color: #fff; }
+  .key.fk { background: #111; color: #fff; }
+  .key.u  { border: 1.5px solid #bbb; color: #888; }
+  .harrow.dash { border-top-style: dashed; }
+  .enumcard { position: absolute; border-radius: 16px; background: #f6f7f9; padding: 14px 18px; }
+  .enumcard h5 { font-size: 12.5px; font-weight: 800; margin-bottom: 4px; }
+  .enumcard p { font-size: 11.5px; color: #555; line-height: 1.5; margin-bottom: 8px; }
+  .enumcard code { font-size: 10.5px; }
+
+  /* ---------- print: all slides, no shell ---------- */
+  @media print {
+    html, body { background: #fff; }
+    .tabbar { display: none !important; }
+    .stage { height: auto; display: block; overflow: visible; }
+    .deck { transform: none !important; width: auto; height: auto; }
+    .slide { display: flex !important; }
+    .slide:last-child { page-break-after: avoid; }
+  }
+</style>
+</head>
+<body>
+
+<div class="stage"><div class="deck">
+
+<!-- Slide 1 — Title -->
+<section class="slide title-slide">
+  <span class="kicker cobalt">Digital Bank Capstone</span>
+  <h1>Account &amp; Transaction Ledger System</h1>
+  <p>A full-stack digital-bank application: FastAPI + SQLite backend, React + MUI frontend,
+     JWT authentication with two roles, and a Claude-powered operations dashboard.</p>
+  <div class="pill-row">
+    <span class="tag on">FastAPI</span><span class="tag">SQLAlchemy</span><span class="tag">SQLite</span>
+    <span class="tag on">React + TypeScript</span><span class="tag">MUI</span><span class="tag">Vite</span>
+    <span class="tag on">Claude API</span><span class="tag">JWT (HS256)</span>
+  </div>
+  <div class="footer"><span>fde_claude_capstone</span><span>Architecture &amp; Functionality Overview</span></div>
+</section>
+
+<!-- Slide 2 — Architecture diagram -->
+<section class="slide">
+  <span class="kicker">Architecture</span>
+  <h2>Architecture diagram</h2>
+  <div class="archwrap">
+    <div class="harrow" style="left:130px; top:240px; width:53px"></div>
+    <div class="harrow" style="left:432px; top:240px; width:85px"></div>
+    <div class="harrow" style="left:826px; top:165px; width:85px"></div>
+    <div class="harrow" style="left:826px; top:372px; width:85px"></div>
+
+    <div class="dbox" style="left:0; top:165px; width:130px; text-align:center; padding:16px 12px">
+      <h4>Users</h4>
+      <div class="sub">browser</div>
+      <span class="persona">customer</span><br>
+      <span class="persona ghost">ops</span>
+      <p style="margin-top:10px; font-size:11.5px; color:#666">one shared login form</p>
+    </div>
+
+    <div class="dbox" style="left:192px; top:98px; width:240px; height:274px">
+      <h4>Frontend</h4>
+      <div class="sub">React + TypeScript + MUI · Vite :5173</div>
+      <ul>
+        <li><code>pages/</code> — Accounts · Money&nbsp;Movement · History · Ops&nbsp;Dashboard · Login</li>
+        <li><code>api/client.ts</code> — typed client, attaches <code>Bearer</code> token, silent refresh on 401</li>
+        <li><code>auth.tsx</code> — role context, role-based nav &amp; routes</li>
+        <li><code>theme.ts</code> — Revolut-style design tokens</li>
+      </ul>
+    </div>
+
+    <div class="dbox dark" style="left:526px; top:20px; width:300px">
+      <h4>Backend</h4>
+      <div class="sub">FastAPI + SQLAlchemy · Uvicorn :8000</div>
+      <div class="inner cob">
+        <b>Auth layer — deps.py · security.py</b>
+        <span>JWT verify (HS256) · get_current_user · require_ops · require_account_access</span>
+      </div>
+      <div class="inner">
+        <b>routers/auth.py</b>
+        <span>login → role from users row · token refresh</span>
+      </div>
+      <div class="inner">
+        <b>routers/accounts.py — UC1</b>
+        <span>create account · list · get balance</span>
+      </div>
+      <div class="inner">
+        <b>routers/transactions.py — UC2 + UC3</b>
+        <span>deposit · withdraw · transfer (atomic guarded UPDATE) · history</span>
+      </div>
+      <div class="inner">
+        <b>routers/ops.py — UC4</b>
+        <span>overview · analyze → services/claude_client.py</span>
+      </div>
+      <div class="inner">
+        <b>schemas.py — frozen API contract</b>
+        <span>Pydantic request/response models</span>
+      </div>
+    </div>
+
+    <div class="dbox" style="left:920px; top:95px; width:216px">
+      <h4>SQLite</h4>
+      <div class="sub">bank.db — created automatically</div>
+      <ul>
+        <li><code>users</code> — every sign-in, <code>account_id</code> NULL for ops</li>
+        <li><code>accounts</code> — balance in integer cents</li>
+        <li><code>transactions</code> — append-only ledger</li>
+      </ul>
+    </div>
+
+    <div class="dbox cobalt" style="left:920px; top:318px; width:216px">
+      <h4>Claude API</h4>
+      <div class="sub">official <code>anthropic</code> SDK</div>
+      <ul>
+        <li>model <code>claude-opus-4-8</code></li>
+        <li>suspicious-activity analysis, structured outputs</li>
+      </ul>
+    </div>
+
+    <div class="wlabel" style="left:126px; top:216px; width:60px">HTTPS</div>
+    <div class="wlabel" style="left:427px; top:198px; width:94px">/api/* proxy<br>Bearer JWT</div>
+    <div class="wlabel" style="left:821px; top:124px; width:94px">SQLAlchemy<br>ORM</div>
+    <div class="wlabel" style="left:821px; top:332px; width:94px">anthropic<br>SDK</div>
+  </div>
+  <div class="footer"><span>Vite dev server proxies /api/* to http://localhost:8000</span><span>2</span></div>
+</section>
+
+<!-- Slide 3 — ER diagram -->
+<section class="slide">
+  <span class="kicker">Architecture</span>
+  <h2>Entity-relationship diagram</h2>
+  <div class="archwrap">
+
+    <div class="ent" style="left:0; top:88px; width:300px">
+      <header>users <span>identity for both roles</span></header>
+      <div class="row"><span class="key pk">PK</span><span class="col">id</span><span class="typ">int</span></div>
+      <div class="row"><span class="key u">UQ</span><span class="col">username</span><span class="typ">str(120)</span></div>
+      <div class="row"><span class="col">password_hash</span><span class="typ">str(128), salted</span></div>
+      <div class="row"><span class="col">role</span><span class="typ">enum UserRole</span></div>
+      <div class="row"><span class="key fk">FK</span><span class="key u">UQ</span><span class="col">account_id</span><span class="typ">int, NULL for ops</span></div>
+      <div class="row"><span class="col">created_at</span><span class="typ">datetime (UTC)</span></div>
+    </div>
+
+    <div class="ent" style="left:420px; top:126px; width:296px">
+      <header>accounts</header>
+      <div class="row"><span class="key pk">PK</span><span class="col">id</span><span class="typ">int</span></div>
+      <div class="row"><span class="key u">UQ</span><span class="col">owner_name</span><span class="typ">str(120)</span></div>
+      <div class="row"><span class="col">balance</span><span class="typ">int cents</span></div>
+      <div class="row"><span class="col">allowed_limit</span><span class="typ">int cents, 0 = no overdraft</span></div>
+      <div class="row"><span class="col">created_at</span><span class="typ">datetime (UTC)</span></div>
+    </div>
+
+    <div class="ent" style="left:836px; top:58px; width:300px">
+      <header>transactions <span>append-only ledger</span></header>
+      <div class="row"><span class="key pk">PK</span><span class="col">id</span><span class="typ">int</span></div>
+      <div class="row"><span class="key fk">FK</span><span class="col">account_id</span><span class="typ">int, indexed</span></div>
+      <div class="row"><span class="col">type</span><span class="typ">enum TransactionType</span></div>
+      <div class="row"><span class="col">amount</span><span class="typ">int cents, always &gt; 0</span></div>
+      <div class="row"><span class="key fk">FK</span><span class="col">counterparty_account_id</span><span class="typ">int, NULL</span></div>
+      <div class="row"><span class="col">created_at</span><span class="typ">datetime (UTC), indexed</span></div>
+    </div>
+
+    <div class="harrow" style="left:300px; top:200px; width:112px"></div>
+    <div class="wlabel" style="left:302px; top:158px; width:116px">owns · 0..1 : 1<br><code style="font-size:10px">account_id</code></div>
+
+    <div class="harrow" style="left:716px; top:190px; width:112px"></div>
+    <div class="wlabel" style="left:718px; top:148px; width:116px">has · 1 : N<br><code style="font-size:10px">account_id</code></div>
+
+    <div class="harrow dash" style="left:716px; top:238px; width:112px"></div>
+    <div class="wlabel" style="left:704px; top:250px; width:140px">transfer leg · 0..1<br><code style="font-size:10px">counterparty_account_id</code></div>
+
+    <div class="enumcard" style="left:0; top:330px; width:300px">
+      <h5>enum TransactionType</h5>
+      <p><code>deposit</code> · <code>withdrawal</code> · <code>transfer_in</code> · <code>transfer_out</code> — direction lives in the type; amount is always positive</p>
+      <h5>enum UserRole</h5>
+      <p style="margin-bottom:0"><code>customer</code> · <code>ops</code></p>
+    </div>
+
+    <div class="enumcard" style="left:420px; top:330px; width:716px">
+      <h5>Relationships</h5>
+      <p style="margin-bottom:0">
+        Each <b>account</b> has at most one <b>user</b> sign-in (username mirrors <code>owner_name</code>); ops users have <code>account_id = NULL</code>.
+        Each account owns many <b>transactions</b> (newest first). A transfer writes two rows — <code>transfer_out</code> on the source and
+        <code>transfer_in</code> on the target — each pointing at the other account via <code>counterparty_account_id</code>.
+      </p>
+    </div>
+
+  </div>
+  <div class="footer"><span>backend/app/models.py — shared schema, extend-only</span><span>3</span></div>
+</section>
+
+<!-- Slide 4 — Component flow -->
+<section class="slide">
+  <span class="kicker">Architecture</span>
+  <h2>System overview</h2>
+  <div class="diagram">
+    <div class="node card" style="flex:1.15">
+      <h3>Frontend <span class="accent">·</span> React + TS + MUI</h3>
+      <p>Vite dev server on port <code>5173</code></p>
+      <ul>
+        <li><code>src/api/client.ts</code> — typed API client</li>
+        <li><code>src/auth.tsx</code> — role context (customer / ops)</li>
+        <li><code>src/App.tsx</code> — shell, role-based nav &amp; routes</li>
+        <li><code>src/pages/</code> — one page per use case</li>
+        <li><code>src/theme.ts</code> — Revolut-style design tokens</li>
+      </ul>
+    </div>
+    <div class="arrow"><div class="line">⟶</div>proxy<br><code>/api/*</code></div>
+    <div class="node card dark" style="flex:1.15">
+      <h3>Backend · FastAPI</h3>
+      <p>Uvicorn on port <code>8000</code></p>
+      <ul>
+        <li><code>routers/</code> — accounts, transactions, ops, auth</li>
+        <li><code>schemas.py</code> — frozen API contract (Pydantic)</li>
+        <li><code>security.py</code> — hashing + JWT (HS256)</li>
+        <li><code>deps.py</code> — auth &amp; role dependencies</li>
+        <li><code>bootstrap.py</code> — user migration + first ops user</li>
+      </ul>
+    </div>
+    <div class="arrow"><div class="line">⟶</div>ORM</div>
+    <div class="node card" style="flex:0.75">
+      <h3>SQLite</h3>
+      <p><code>bank.db</code>, created automatically</p>
+      <ul>
+        <li>users</li>
+        <li>accounts</li>
+        <li>transactions</li>
+      </ul>
+      <p style="margin-top:10px">All money stored as <b>integer cents</b>.</p>
+    </div>
+    <div class="arrow"><div class="line">⟶</div>UC4</div>
+    <div class="node card cobalt" style="flex:0.75">
+      <h3>Claude API</h3>
+      <p>Official <code>anthropic</code> SDK, model <code>claude-opus-4-8</code></p>
+      <p style="margin-top:10px">Suspicious-activity analysis for the Ops dashboard, with structured outputs.</p>
+    </div>
+  </div>
+  <div class="footer"><span>Runs locally on Ubuntu &amp; Windows 11 — no containers</span><span>4</span></div>
+</section>
+
+<!-- Slide 4 — Data model -->
+<section class="slide">
+  <span class="kicker">Architecture</span>
+  <h2>Data model &amp; contract rules</h2>
+  <div class="cols">
+    <div>
+      <table>
+        <tr><th>Table</th><th>Purpose</th><th>Key fields</th></tr>
+        <tr><td><b>User</b></td><td>Every sign-in (customers + ops)</td><td>username, password_hash, <code>account_id</code> (NULL for ops)</td></tr>
+        <tr><td><b>Account</b></td><td>Customer account &amp; balance</td><td>owner_name, balance, allowed_limit</td></tr>
+        <tr><td><b>Transaction</b></td><td>Immutable ledger entries</td><td>type (deposit / withdrawal / transfer_in / transfer_out), amount, account_id, counterparty_account_id, created_at</td></tr>
+      </table>
+      <div class="card" style="margin-top:20px">
+        <h3>Money = integer cents</h3>
+        <p>No floats anywhere. The frontend renders with <code>formatCents()</code>; the backend computes on integers — no rounding drift.</p>
+      </div>
+    </div>
+    <div style="max-width:420px">
+      <div class="card dark" style="height:100%">
+        <h3>The frozen contract</h3>
+        <ul>
+          <li><code>schemas.py</code>, API paths and <code>api/client.ts</code> may be <b>extended, never changed</b></li>
+          <li>Shared DB schema: add columns/tables, never alter or drop</li>
+          <li>Four students, one codebase — each owns one router + one page</li>
+          <li>Shared infra (auth deps, theme, shell) is extend-only</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="footer"><span>backend/app/models.py · backend/app/schemas.py</span><span>5</span></div>
+</section>
+
+<!-- Slide 5 — Login & auth -->
+<section class="slide">
+  <span class="kicker cobalt">Login &amp; Security</span>
+  <h2>One login, two roles — the backend decides</h2>
+  <div class="cols">
+    <div>
+      <div class="card compact">
+        <h3>Authentication flow</h3>
+        <ul>
+          <li>Single sign-in form posts username + password to <code>POST /api/auth/login</code></li>
+          <li>Backend matches a <code>users</code> row and derives the role — <b>nobody picks a persona on the client</b></li>
+          <li>Issues JWT <b>access + refresh tokens</b> (HS256, secrets in <code>backend/.env</code>)</li>
+          <li>Client attaches <code>Authorization: Bearer …</code> to every request, silently refreshes on 401, signs out when refresh fails</li>
+        </ul>
+      </div>
+      <div class="card compact" style="margin-top:14px">
+        <h3>Endpoint protection (<code>deps.py</code>)</h3>
+        <ul>
+          <li><code>get_current_user</code> — valid token required everywhere except <code>/api/health</code> and <code>/api/auth/*</code> (else 401)</li>
+          <li><code>require_ops</code> — ops-only endpoints answer 403 to customers</li>
+          <li><code>require_account_access</code> — customers can touch only their own <code>account_id</code></li>
+        </ul>
+      </div>
+    </div>
+    <div style="max-width:430px">
+      <div class="card dark" style="height:100%">
+        <h3>Roles</h3>
+        <p style="margin:10px 0 4px"><span class="tag on">customer</span></p>
+        <p>Linked to one account via <code>users.account_id</code>. All views and actions scoped to it. Seeded: alice / bob / carol.</p>
+        <p style="margin:18px 0 4px"><span class="tag on">ops</span></p>
+        <p>Bank Operations — full access to all accounts, exclusive <code>/ops</code> route. First ops user bootstrapped from <code>OPS_USERNAME</code>/<code>OPS_PASSWORD</code> on startup.</p>
+      </div>
+    </div>
+  </div>
+  <div class="footer"><span>app/security.py · app/deps.py · app/bootstrap.py · src/auth.tsx</span><span>6</span></div>
+</section>
+
+<!-- Slide 6 — UC1 -->
+<section class="slide">
+  <span class="kicker">Use Case 1</span>
+  <h2>Open an account &amp; see the balance</h2>
+  <div class="cols">
+    <div>
+      <div class="card">
+        <h3>Endpoints — <code>routers/accounts.py</code></h3>
+        <ul>
+          <li><code>POST /api/accounts</code> — create account with owner name, initial deposit and allowed (overdraft) limit; a non-zero deposit is recorded as the first ledger transaction</li>
+          <li><code>GET /api/accounts</code> — list all accounts (ops view)</li>
+          <li><code>GET /api/accounts/{id}</code> — single account with current balance</li>
+        </ul>
+      </div>
+      <div class="card" style="margin-top:18px">
+        <h3>Frontend — <code>AccountsPage.tsx</code></h3>
+        <p>Account cards with live balances; ops can open new accounts and set the customer's initial password. Clicking a card opens the shared <code>AccountDetailDialog</code> — full history with running balance, stat tiles and a balance-over-time chart (role-aware data source).</p>
+      </div>
+    </div>
+    <div style="max-width:430px">
+      <div class="card cobalt" style="height:100%">
+        <h3>Role scoping</h3>
+        <ul>
+          <li><b>Customer</b> — sees only their own account and balance</li>
+          <li><b>Ops</b> — sees every account, opens new ones</li>
+        </ul>
+        <p style="margin-top:14px">Balance is never computed on the client — it is the single source of truth from the backend, in integer cents.</p>
+      </div>
+    </div>
+  </div>
+  <div class="footer"><span>“I always know where I stand financially.”</span><span>7</span></div>
+</section>
+
+<!-- Slide 7 — UC2 -->
+<section class="slide">
+  <span class="kicker">Use Case 2</span>
+  <h2>Move money — deposit, withdraw, transfer</h2>
+  <div class="cols">
+    <div>
+      <div class="card">
+        <h3>Endpoints — <code>routers/transactions.py</code></h3>
+        <ul>
+          <li><code>POST …/deposit</code> — add funds, append ledger entry</li>
+          <li><code>POST …/withdraw</code> — remove funds if the balance stays above <code>allowed_limit</code></li>
+          <li><code>POST …/transfer</code> — atomic withdraw + deposit between two accounts</li>
+        </ul>
+        <p style="margin-top:8px">Body-supplied ids (e.g. <code>from_account_id</code>) are re-checked with <code>user.can_access(id)</code>.</p>
+      </div>
+      <div class="card" style="margin-top:18px">
+        <h3>Frontend — <code>MoneyMovementPage.tsx</code></h3>
+        <p>Deposit / withdraw / transfer forms; customers act on their own account, ops on any account.</p>
+      </div>
+    </div>
+    <div style="max-width:470px">
+      <div class="card dark" style="height:100%">
+        <h3>⚡ The graded race condition</h3>
+        <p>Two concurrent withdrawals must never both succeed if only one is covered. Solved with a <b>single guarded UPDATE</b> — check and write are one atomic statement inside SQLite:</p>
+        <p style="margin-top:12px"><code>UPDATE accounts SET balance = balance − x<br>WHERE id = ? AND balance − x ≥ allowed_limit</code></p>
+        <p style="margin-top:12px"><code>rowcount == 0</code> → rollback, then 404 (missing account) or 409 (insufficient funds).</p>
+      </div>
+    </div>
+  </div>
+  <div class="footer"><span>“An account must never go below its allowed limit — even under simultaneous requests.”</span><span>8</span></div>
+</section>
+
+<!-- Slide 8 — UC3 -->
+<section class="slide">
+  <span class="kicker">Use Case 3</span>
+  <h2>Full transaction history</h2>
+  <div class="cols">
+    <div>
+      <div class="card">
+        <h3>Endpoint — <code>GET /api/accounts/{id}/transactions</code></h3>
+        <ul>
+          <li>Paginated <code>TransactionPage</code> response: <code>items</code> + <code>total</code></li>
+          <li><code>limit</code> (1–200, default 50) and <code>offset</code> query params, validated in the signature</li>
+          <li>Ordered newest-first: <code>created_at DESC, id DESC</code> — the id tiebreaker keeps ordering stable when timestamps are equal</li>
+          <li>Unknown account → 404</li>
+        </ul>
+      </div>
+      <div class="card" style="margin-top:18px">
+        <h3>Frontend — <code>HistoryPage.tsx</code></h3>
+        <p>Transaction table with type, amount, counterpart and timestamp; pagination driven by <code>total</code>. Filters for transaction type and date range (From / To); ops pick the account first, customers see their own.</p>
+      </div>
+    </div>
+    <div style="max-width:430px">
+      <div class="card cobalt" style="height:100%">
+        <h3>Role scoping</h3>
+        <ul>
+          <li><b>Customer</b> — history of their own account only (<code>require_account_access</code> guards the path id)</li>
+          <li><b>Ops</b> — can inspect any account's history</li>
+        </ul>
+        <p style="margin-top:14px">The ledger is append-only: every deposit, withdrawal and transfer leg lands here — the audit trail behind UC4's analysis.</p>
+      </div>
+    </div>
+  </div>
+  <div class="footer"><span>“I can track where my money went.”</span><span>9</span></div>
+</section>
+
+<!-- Slide 9 — UC4 -->
+<section class="slide">
+  <span class="kicker cobalt">Use Case 4</span>
+  <h2>Ops dashboard with Claude-powered analysis</h2>
+  <div class="cols">
+    <div>
+      <div class="card">
+        <h3>Endpoints — <code>routers/ops.py</code> (ops-only, 403 otherwise)</h3>
+        <ul>
+          <li><code>GET /api/ops/overview</code> — total accounts, total balance, and every account with its 5 most recent transactions</li>
+          <li><code>POST /api/ops/analyze</code> — sends recent activity to Claude for suspicious-pattern detection</li>
+          <li><code>GET /api/ops/accounts/{id}/history</code> — full per-account history with running balance, feeding the drill-down dialog</li>
+        </ul>
+      </div>
+      <div class="card" style="margin-top:18px">
+        <h3>Frontend — <code>OpsDashboardPage.tsx</code> (route <code>/ops</code>)</h3>
+        <p>Accounts summary, total-balance-over-time chart with account filter, and an Analyze button that surfaces Claude's findings — e.g. the seeded suspicious burst of withdrawals. Clicking an account opens the per-account drill-down dialog.</p>
+      </div>
+    </div>
+    <div style="max-width:450px">
+      <div class="card dark" style="height:100%">
+        <h3>Claude integration</h3>
+        <ul>
+          <li><code>services/claude_client.py</code> → <code>analyze_transactions()</code></li>
+          <li>Official <code>anthropic</code> SDK, model <code>claude-opus-4-8</code></li>
+          <li><b>Structured outputs</b> guarantee the reply always parses into <code>AnalyzeResponse</code></li>
+          <li><code>ANTHROPIC_API_KEY</code> from <code>backend/.env</code> — everything except Analyze works without a key</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="footer"><span>“Spot problems before a customer has to call in.”</span><span>10</span></div>
+</section>
+
+<!-- Slide 10 — Closing -->
+<section class="slide title-slide">
+  <span class="kicker cobalt">Summary</span>
+  <h1 style="font-size:48px">Four use cases, one frozen contract</h1>
+  <p style="max-width:900px">Open accounts and check balances (UC1) · move money safely under concurrency (UC2) ·
+     audit the full ledger (UC3) · monitor everything with Claude-assisted anomaly detection (UC4) —
+     all behind one JWT login that scopes customers to their own account and gives ops the full picture.</p>
+  <div class="pill-row">
+    <span class="tag">uv run uvicorn app.main:app --reload</span>
+    <span class="tag">npm run dev</span>
+    <span class="tag on">http://localhost:5173</span>
+  </div>
+  <div class="footer"><span>fde_claude_capstone</span><span>11</span></div>
+</section>
+
+</div></div>
+
+<nav class="tabbar">
+  <button class="navbtn" id="prev" title="Previous slide (←)">←</button>
+  <button class="tab">1 · Title</button>
+  <button class="tab">2 · Diagram</button>
+  <button class="tab">3 · ER</button>
+  <button class="tab">4 · Overview</button>
+  <button class="tab">5 · Data</button>
+  <button class="tab">6 · Login</button>
+  <button class="tab">7 · UC1</button>
+  <button class="tab">8 · UC2</button>
+  <button class="tab">9 · UC3</button>
+  <button class="tab">10 · UC4</button>
+  <button class="tab">11 · End</button>
+  <button class="navbtn" id="next" title="Next slide (→)">→</button>
+</nav>
+
+<script>
+  const slides = [...document.querySelectorAll('.slide')];
+  const tabs = [...document.querySelectorAll('.tab')];
+  let cur = 0;
+  function show(i) {
+    cur = (i + slides.length) % slides.length;
+    slides.forEach((s, j) => s.classList.toggle('active', j === cur));
+    tabs.forEach((t, j) => t.classList.toggle('on', j === cur));
+  }
+  tabs.forEach((t, i) => t.addEventListener('click', () => show(i)));
+  document.getElementById('prev').addEventListener('click', () => show(cur - 1));
+  document.getElementById('next').addEventListener('click', () => show(cur + 1));
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') show(cur + 1);
+    if (e.key === 'ArrowLeft' || e.key === 'PageUp') show(cur - 1);
+  });
+  function fit() {
+    const s = Math.min((innerWidth - 40) / 1280, (innerHeight - 118) / 720, 1);
+    document.querySelector('.deck').style.transform = `scale(${s})`;
+  }
+  addEventListener('resize', fit);
+  fit();
+  show(0);
+</script>
+
+</body>
+</html>
