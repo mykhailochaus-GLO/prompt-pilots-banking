@@ -29,10 +29,22 @@ import {
   type Account,
 } from '../api/client'
 import { useAuth } from '../auth'
+import AccountDetailDialog from '../components/AccountDetailDialog'
 
-function AccountCard({ account, big = false }: { account: Account; big?: boolean }) {
+function AccountCard({
+  account,
+  big = false,
+  onClick,
+}: {
+  account: Account
+  big?: boolean
+  onClick?: () => void
+}) {
   return (
-    <Card>
+    <Card
+      onClick={onClick}
+      sx={onClick ? { cursor: 'pointer', '&:hover': { bgcolor: '#f4f4f4' } } : undefined}
+    >
       <CardContent sx={{ p: 4 }}>
         <Typography variant="h5" gutterBottom>
           {account.owner_name}
@@ -58,6 +70,7 @@ function MyAccountView({ accountId }: { accountId: number }) {
   const [account, setAccount] = useState<Account | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [detailOpen, setDetailOpen] = useState(false)
 
   const refresh = useCallback(() => {
     setLoading(true)
@@ -94,7 +107,15 @@ function MyAccountView({ accountId }: { accountId: number }) {
           <CircularProgress />
         </Box>
       ) : (
-        account && <AccountCard account={account} big />
+        account && <AccountCard account={account} big onClick={() => setDetailOpen(true)} />
+      )}
+      {!loading && account && (
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 2, textAlign: 'center' }}>
+          Click the card to see your history and dashboard.
+        </Typography>
+      )}
+      {detailOpen && account && (
+        <AccountDetailDialog account={account} onClose={() => setDetailOpen(false)} />
       )}
     </Box>
   )
@@ -107,6 +128,7 @@ function AllAccountsView() {
   const [error, setError] = useState<string | null>(null)
 
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [detailAccount, setDetailAccount] = useState<Account | null>(null)
   const [ownerName, setOwnerName] = useState('')
   const [password, setPassword] = useState('')
   const [depositDollars, setDepositDollars] = useState('')
@@ -219,9 +241,17 @@ function AllAccountsView() {
           }}
         >
           {accounts.map((account) => (
-            <AccountCard key={account.id} account={account} />
+            <AccountCard
+              key={account.id}
+              account={account}
+              onClick={() => setDetailAccount(account)}
+            />
           ))}
         </Box>
+      )}
+
+      {detailAccount && (
+        <AccountDetailDialog account={detailAccount} onClose={() => setDetailAccount(null)} />
       )}
 
       <Dialog open={dialogOpen} onClose={closeDialog} fullWidth maxWidth="xs">
