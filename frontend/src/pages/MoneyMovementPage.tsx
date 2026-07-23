@@ -15,19 +15,21 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import { deposit, withdraw, transfer, listAccounts, getAccount, formatCents } from '../api/client'
+import { deposit, withdraw, transfer, listAccounts, listTransferDestinations, getAccount, formatCents } from '../api/client'
 import type { Account } from '../api/client'
 import { useAuth } from '../auth'
 
 export default function MoneyMovementPage() {
   // Role scoping: customers act only on their own account; ops sees all
   // accounts. Customers may not call listAccounts (403), so they load just
-  // their own account and type a destination account ID for transfers.
+  // their own account and pick a transfer destination from
+  // /accounts/transfer-destinations.
   const { user } = useAuth()
   const isCustomer = user?.role === 'customer'
   const ownAccountId = isCustomer ? user.accountId : ''
 
   const [accounts, setAccounts] = useState<Account[]>([])
+  const [allAccounts, setAllAccounts] = useState<Account[]>([])
   const [loading, setLoading] = useState(true)
   const [loadingAccounts, setLoadingAccounts] = useState(false)
 
@@ -91,16 +93,56 @@ export default function MoneyMovementPage() {
 
   const parseAmount = (value: string): number => Math.round(parseFloat(value) * 100)
 
+  // Validation helpers
+  const isValidAmount = (amountStr: string): boolean => {
+    if (!amountStr || amountStr.trim() === '') return false
+    const num = parseFloat(amountStr)
+    return !isNaN(num) && num > 0
+  }
+
+  const getAmountError = (amountStr: string): string | null => {
+    if (!amountStr || amountStr.trim() === '') return null
+    const num = parseFloat(amountStr)
+    if (isNaN(num)) return 'Amount must be a valid number'
+    if (num <= 0) return 'Amount must be positive'
+    if (num > 999999999) return 'Amount is too large'
+    return null
+  }
+
+  const getTransferError = (): string | null => {
+    const fromId = user?.role === 'customer' ? user.accountId : transferFromId
+    if (!fromId || !transferToId) return null
+    if (fromId === transferToId) return 'Cannot transfer to the same account'
+    return null
+  }
+
+  // Set default account IDs for customers
+  useEffect(() => {
+    if (user?.role === 'customer' && accounts.length > 0) {
+      setDepositAccountId(user.accountId)
+      setWithdrawAccountId(user.accountId)
+      setTransferFromId(user.accountId)
+    }
+  }, [user, accounts])
+
   const handleDeposit = async () => {
-    if (!depositAccountId || !depositAmount) {
-      showError('Select account and enter amount')
+    const targetAccountId = user?.role === 'customer' ? user.accountId : depositAccountId
+
+    if (!targetAccountId) {
+      showError('Select an account')
+      return
+    }
+
+    const amountError = getAmountError(depositAmount)
+    if (amountError) {
+      showError(amountError)
       return
     }
 
     setDepositPending(true)
     try {
       const cents = parseAmount(depositAmount)
-      const res = await deposit(depositAccountId as number, cents)
+      const res = await deposit(targetAccountId as number, cents)
       showSuccess(`Deposited ${formatCents(cents)} to ${res.data.owner_name}. New balance: ${formatCents(res.data.balance)}`)
       setDepositAmount('')
       await loadAccounts()
@@ -112,15 +154,23 @@ export default function MoneyMovementPage() {
   }
 
   const handleWithdraw = async () => {
-    if (!withdrawAccountId || !withdrawAmount) {
-      showError('Select account and enter amount')
+    const targetAccountId = user?.role === 'customer' ? user.accountId : withdrawAccountId
+
+    if (!targetAccountId) {
+      showError('Select an account')
+      return
+    }
+
+    const amountError = getAmountError(withdrawAmount)
+    if (amountError) {
+      showError(amountError)
       return
     }
 
     setWithdrawPending(true)
     try {
       const cents = parseAmount(withdrawAmount)
-      const res = await withdraw(withdrawAccountId as number, cents)
+      const res = await withdraw(targetAccountId as number, cents)
       showSuccess(`Withdrew ${formatCents(cents)} from ${res.data.owner_name}. New balance: ${formatCents(res.data.balance)}`)
       setWithdrawAmount('')
       await loadAccounts()
@@ -132,13 +182,26 @@ export default function MoneyMovementPage() {
   }
 
   const handleTransfer = async () => {
-    if (!transferFromId || !transferToId || !transferAmount) {
-      showError('Select accounts and enter amount')
+    const fromId = user?.role === 'customer' ? user.accountId : transferFromId
+
+    if (!fromId) {
+      showError('Select a source account')
       return
     }
 
-    if (transferFromId === transferToId) {
+    if (!transferToId) {
+      showError('Select a destination account')
+      return
+    }
+
+    if (fromId === transferToId) {
       showError('Cannot transfer to the same account')
+      return
+    }
+
+    const amountError = getAmountError(transferAmount)
+    if (amountError) {
+      showError(amountError)
       return
     }
 
@@ -146,7 +209,7 @@ export default function MoneyMovementPage() {
     try {
       const cents = parseAmount(transferAmount)
       const res = await transfer({
-        from_account_id: transferFromId as number,
+        from_account_id: fromId as number,
         to_account_id: transferToId as number,
         amount: cents,
       })
@@ -164,6 +227,19 @@ export default function MoneyMovementPage() {
     }
   }
 
+  // Load accounts for transfer "To" dropdown
+  useEffect(() => {
+    const fetchAllAccounts = async () => {
+      try {
+        const res = await listTransferDestinations()
+        setAllAccounts(res.data)
+      } catch (err) {
+        // Silently fail — transfer dropdown won't work but UI won't crash
+      }
+    }
+    fetchAllAccounts()
+  }, [])
+
   if (loading) {
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
@@ -177,6 +253,14 @@ export default function MoneyMovementPage() {
       {acc.owner_name} — {formatCents(acc.balance)}
     </MenuItem>
   ))
+
+  const transferToOptions = (user?.role === 'customer' ? allAccounts : accounts).map((acc) => (
+    <MenuItem key={acc.id} value={acc.id}>
+      {acc.owner_name} — {formatCents(acc.balance)}
+    </MenuItem>
+  ))
+
+  const customerAccount = user?.role === 'customer' ? accounts[0] : null
 
   return (
     <Box>
@@ -215,16 +299,25 @@ export default function MoneyMovementPage() {
               <Typography variant="h5">Deposit</Typography>
             </Box>
 
-            <Select
-              fullWidth
-              value={depositAccountId}
-              onChange={(e) => setDepositAccountId(e.target.value as number)}
-              displayEmpty
-              sx={{ mb: 2 }}
-            >
-              <MenuItem value="">Select account</MenuItem>
-              {accountOptions}
-            </Select>
+            {user?.role === 'customer' ? (
+              <Box sx={{ mb: 2, p: 1.5, bgcolor: 'action.hover', borderRadius: 1 }}>
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>Account</Typography>
+                <Typography variant="body1" sx={{ fontWeight: 500 }}>
+                  {customerAccount?.owner_name}
+                </Typography>
+              </Box>
+            ) : (
+              <Select
+                fullWidth
+                value={depositAccountId}
+                onChange={(e) => setDepositAccountId(e.target.value as number)}
+                displayEmpty
+                sx={{ mb: 2 }}
+              >
+                <MenuItem value="">Select account</MenuItem>
+                {accountOptions}
+              </Select>
+            )}
 
             <TextField
               fullWidth
@@ -233,6 +326,8 @@ export default function MoneyMovementPage() {
               value={depositAmount}
               onChange={(e) => setDepositAmount(e.target.value)}
               disabled={depositPending || loadingAccounts}
+              error={!!getAmountError(depositAmount)}
+              helperText={getAmountError(depositAmount)}
               sx={{ mb: 2 }}
             />
 
@@ -240,7 +335,7 @@ export default function MoneyMovementPage() {
               fullWidth
               variant="contained"
               onClick={handleDeposit}
-              disabled={depositPending || !depositAccountId || !depositAmount || loadingAccounts}
+              disabled={depositPending || !isValidAmount(depositAmount) || loadingAccounts}
               sx={{ height: 48 }}
             >
               {depositPending ? <CircularProgress size={24} /> : 'Deposit'}
@@ -256,16 +351,25 @@ export default function MoneyMovementPage() {
               <Typography variant="h5">Withdraw</Typography>
             </Box>
 
-            <Select
-              fullWidth
-              value={withdrawAccountId}
-              onChange={(e) => setWithdrawAccountId(e.target.value as number)}
-              displayEmpty
-              sx={{ mb: 2 }}
-            >
-              <MenuItem value="">Select account</MenuItem>
-              {accountOptions}
-            </Select>
+            {user?.role === 'customer' ? (
+              <Box sx={{ mb: 2, p: 1.5, bgcolor: 'action.hover', borderRadius: 1 }}>
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>Account</Typography>
+                <Typography variant="body1" sx={{ fontWeight: 500 }}>
+                  {customerAccount?.owner_name}
+                </Typography>
+              </Box>
+            ) : (
+              <Select
+                fullWidth
+                value={withdrawAccountId}
+                onChange={(e) => setWithdrawAccountId(e.target.value as number)}
+                displayEmpty
+                sx={{ mb: 2 }}
+              >
+                <MenuItem value="">Select account</MenuItem>
+                {accountOptions}
+              </Select>
+            )}
 
             <TextField
               fullWidth
@@ -274,6 +378,8 @@ export default function MoneyMovementPage() {
               value={withdrawAmount}
               onChange={(e) => setWithdrawAmount(e.target.value)}
               disabled={withdrawPending || loadingAccounts}
+              error={!!getAmountError(withdrawAmount)}
+              helperText={getAmountError(withdrawAmount)}
               sx={{ mb: 2 }}
             />
 
@@ -281,7 +387,7 @@ export default function MoneyMovementPage() {
               fullWidth
               variant="contained"
               onClick={handleWithdraw}
-              disabled={withdrawPending || !withdrawAccountId || !withdrawAmount || loadingAccounts}
+              disabled={withdrawPending || !isValidAmount(withdrawAmount) || loadingAccounts}
               sx={{ height: 48 }}
             >
               {withdrawPending ? <CircularProgress size={24} /> : 'Withdraw'}
@@ -297,40 +403,41 @@ export default function MoneyMovementPage() {
               <Typography variant="h5">Transfer</Typography>
             </Box>
 
-            <Select
-              fullWidth
-              value={transferFromId}
-              onChange={(e) => setTransferFromId(e.target.value as number)}
-              displayEmpty
-              sx={{ mb: 2 }}
-            >
-              <MenuItem value="">From account</MenuItem>
-              {accountOptions}
-            </Select>
-
-            {isCustomer ? (
-              <TextField
-                fullWidth
-                label="To account ID"
-                type="number"
-                value={transferToId}
-                onChange={(e) =>
-                  setTransferToId(e.target.value === '' ? '' : Number(e.target.value))
-                }
-                helperText="Ask the recipient for their account number"
-                sx={{ mb: 2 }}
-              />
+            {user?.role === 'customer' ? (
+              <Box sx={{ mb: 2, p: 1.5, bgcolor: 'action.hover', borderRadius: 1 }}>
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>From</Typography>
+                <Typography variant="body1" sx={{ fontWeight: 500 }}>
+                  {customerAccount?.owner_name}
+                </Typography>
+              </Box>
             ) : (
               <Select
                 fullWidth
-                value={transferToId}
-                onChange={(e) => setTransferToId(e.target.value as number)}
+                value={transferFromId}
+                onChange={(e) => setTransferFromId(e.target.value as number)}
                 displayEmpty
                 sx={{ mb: 2 }}
               >
-                <MenuItem value="">To account</MenuItem>
+                <MenuItem value="">From account</MenuItem>
                 {accountOptions}
               </Select>
+            )}
+
+            <Select
+              fullWidth
+              value={transferToId}
+              onChange={(e) => setTransferToId(e.target.value as number)}
+              displayEmpty
+              sx={{ mb: 2 }}
+            >
+              <MenuItem value="">To account</MenuItem>
+              {transferToOptions}
+            </Select>
+
+            {getTransferError() && (
+              <Alert severity="error" sx={{ mb: 2 }}>
+                {getTransferError()}
+              </Alert>
             )}
 
             <TextField
@@ -340,6 +447,8 @@ export default function MoneyMovementPage() {
               value={transferAmount}
               onChange={(e) => setTransferAmount(e.target.value)}
               disabled={transferPending || loadingAccounts}
+              error={!!getAmountError(transferAmount)}
+              helperText={getAmountError(transferAmount)}
               sx={{ mb: 2 }}
             />
 
@@ -347,7 +456,7 @@ export default function MoneyMovementPage() {
               fullWidth
               variant="contained"
               onClick={handleTransfer}
-              disabled={transferPending || !transferFromId || !transferToId || !transferAmount || loadingAccounts}
+              disabled={transferPending || !transferToId || !isValidAmount(transferAmount) || !!getTransferError() || loadingAccounts}
               sx={{ height: 48 }}
             >
               {transferPending ? <CircularProgress size={24} /> : 'Transfer'}

@@ -191,6 +191,7 @@ export const getMe = () => api.get<MeResponse>('/auth/me')
 export const createAccount = (body: AccountCreate) => api.post<Account>('/accounts', body)
 export const listAccounts = () => api.get<Account[]>('/accounts')
 export const getAccount = (id: number) => api.get<Account>(`/accounts/${id}`)
+export const listTransferDestinations = () => api.get<Account[]>('/accounts/transfer-destinations')
 
 // ---------- UC2: money movement ----------
 
