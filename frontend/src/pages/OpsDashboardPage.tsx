@@ -110,24 +110,24 @@ export default function OpsDashboardPage() {
   }
 
   const getBalanceChange = (hours: number) => {
-    if (!overview) return 0
+    if (!overview || balanceHistory.length === 0) return 0
+
     const now = new Date()
     const cutoff = new Date(now.getTime() - hours * 60 * 60 * 1000)
 
-    let totalChange = 0
-    overview.accounts.forEach(acc => {
-      acc.recent_transactions.forEach(tx => {
-        const txDate = new Date(tx.created_at)
-        if (txDate >= cutoff) {
-          if (tx.type === 'deposit' || tx.type === 'transfer_in') {
-            totalChange += tx.amount
-          } else {
-            totalChange -= tx.amount
-          }
-        }
-      })
-    })
-    return totalChange
+    // Find the earliest balance in the history within the time window
+    let balanceAtCutoff = balanceHistory[0]?.balance ?? 0
+    for (const entry of balanceHistory) {
+      const entryTime = new Date(entry.timestamp)
+      if (entryTime >= cutoff) {
+        balanceAtCutoff = entry.balance
+        break
+      }
+    }
+
+    // Current balance is the last entry
+    const currentBalance = balanceHistory[balanceHistory.length - 1]?.balance ?? 0
+    return currentBalance - balanceAtCutoff
   }
 
   const sortedAccounts = (() => {
