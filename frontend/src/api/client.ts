@@ -128,6 +128,8 @@ export interface Transaction {
   type: TransactionType
   amount: number
   counterparty_account_id: number | null
+  /** Owner name of the counterparty account, resolved by the backend. */
+  counterparty_name?: string | null
   created_at: string
 }
 
@@ -194,8 +196,24 @@ export const transfer = (body: TransferCreate) => api.post<TransferResult>('/tra
 
 // ---------- UC3: history ----------
 
-export const listTransactions = (accountId: number, limit = 50, offset = 0) =>
-  api.get<TransactionPage>(`/accounts/${accountId}/transactions`, { params: { limit, offset } })
+/** Optional history filters — omitted keys are not sent. */
+export interface TransactionFilters {
+  type?: TransactionType
+  /** ISO instant, inclusive lower bound. */
+  date_from?: string
+  /** ISO instant, inclusive upper bound. */
+  date_to?: string
+}
+
+export const listTransactions = (
+  accountId: number,
+  limit = 50,
+  offset = 0,
+  filters: TransactionFilters = {},
+) =>
+  api.get<TransactionPage>(`/accounts/${accountId}/transactions`, {
+    params: { limit, offset, ...filters },
+  })
 
 // ---------- UC4: ops ----------
 
