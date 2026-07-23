@@ -86,8 +86,8 @@ class AmountRequest(BaseModel):
 
 
 class TransferCreate(BaseModel):
-    from_account_id: int
-    to_account_id: int
+    from_account_id: int = Field(gt=0, description="Source account ID, must be positive")
+    to_account_id: int = Field(gt=0, description="Destination account ID, must be positive")
     amount: int = Field(gt=0, description="Amount in integer cents, must be positive")
 
 

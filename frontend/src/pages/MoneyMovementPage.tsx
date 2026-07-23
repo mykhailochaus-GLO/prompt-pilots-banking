@@ -88,6 +88,22 @@ export default function MoneyMovementPage() {
 
   const parseAmount = (value: string): number => Math.round(parseFloat(value) * 100)
 
+  // Validation helpers
+  const isValidAmount = (amountStr: string): boolean => {
+    if (!amountStr || amountStr.trim() === '') return false
+    const num = parseFloat(amountStr)
+    return !isNaN(num) && num > 0
+  }
+
+  const getAmountError = (amountStr: string): string | null => {
+    if (!amountStr || amountStr.trim() === '') return null
+    const num = parseFloat(amountStr)
+    if (isNaN(num)) return 'Amount must be a valid number'
+    if (num <= 0) return 'Amount must be positive'
+    if (num > 999999999) return 'Amount is too large'
+    return null
+  }
+
   // Set default account IDs for customers
   useEffect(() => {
     if (user?.role === 'customer' && accounts.length > 0) {
@@ -99,8 +115,15 @@ export default function MoneyMovementPage() {
 
   const handleDeposit = async () => {
     const targetAccountId = user?.role === 'customer' ? user.accountId : depositAccountId
-    if (!targetAccountId || !depositAmount) {
-      showError('Enter amount')
+
+    if (!targetAccountId) {
+      showError('Select an account')
+      return
+    }
+
+    const amountError = getAmountError(depositAmount)
+    if (amountError) {
+      showError(amountError)
       return
     }
 
@@ -120,8 +143,15 @@ export default function MoneyMovementPage() {
 
   const handleWithdraw = async () => {
     const targetAccountId = user?.role === 'customer' ? user.accountId : withdrawAccountId
-    if (!targetAccountId || !withdrawAmount) {
-      showError('Enter amount')
+
+    if (!targetAccountId) {
+      showError('Select an account')
+      return
+    }
+
+    const amountError = getAmountError(withdrawAmount)
+    if (amountError) {
+      showError(amountError)
       return
     }
 
@@ -141,13 +171,25 @@ export default function MoneyMovementPage() {
 
   const handleTransfer = async () => {
     const fromId = user?.role === 'customer' ? user.accountId : transferFromId
-    if (!fromId || !transferToId || !transferAmount) {
-      showError('Select account and enter amount')
+
+    if (!fromId) {
+      showError('Select a source account')
+      return
+    }
+
+    if (!transferToId) {
+      showError('Select a destination account')
       return
     }
 
     if (fromId === transferToId) {
       showError('Cannot transfer to the same account')
+      return
+    }
+
+    const amountError = getAmountError(transferAmount)
+    if (amountError) {
+      showError(amountError)
       return
     }
 
@@ -272,6 +314,9 @@ export default function MoneyMovementPage() {
               value={depositAmount}
               onChange={(e) => setDepositAmount(e.target.value)}
               disabled={depositPending || loadingAccounts}
+              error={!!getAmountError(depositAmount)}
+              helperText={getAmountError(depositAmount)}
+              inputProps={{ step: '0.01', min: '0' }}
               sx={{ mb: 2 }}
             />
 
@@ -279,7 +324,7 @@ export default function MoneyMovementPage() {
               fullWidth
               variant="contained"
               onClick={handleDeposit}
-              disabled={depositPending || !depositAmount || loadingAccounts}
+              disabled={depositPending || !isValidAmount(depositAmount) || loadingAccounts}
               sx={{ height: 48 }}
             >
               {depositPending ? <CircularProgress size={24} /> : 'Deposit'}
@@ -322,6 +367,9 @@ export default function MoneyMovementPage() {
               value={withdrawAmount}
               onChange={(e) => setWithdrawAmount(e.target.value)}
               disabled={withdrawPending || loadingAccounts}
+              error={!!getAmountError(withdrawAmount)}
+              helperText={getAmountError(withdrawAmount)}
+              inputProps={{ step: '0.01', min: '0' }}
               sx={{ mb: 2 }}
             />
 
@@ -329,7 +377,7 @@ export default function MoneyMovementPage() {
               fullWidth
               variant="contained"
               onClick={handleWithdraw}
-              disabled={withdrawPending || !withdrawAmount || loadingAccounts}
+              disabled={withdrawPending || !isValidAmount(withdrawAmount) || loadingAccounts}
               sx={{ height: 48 }}
             >
               {withdrawPending ? <CircularProgress size={24} /> : 'Withdraw'}
@@ -383,6 +431,9 @@ export default function MoneyMovementPage() {
               value={transferAmount}
               onChange={(e) => setTransferAmount(e.target.value)}
               disabled={transferPending || loadingAccounts}
+              error={!!getAmountError(transferAmount)}
+              helperText={getAmountError(transferAmount)}
+              inputProps={{ step: '0.01', min: '0' }}
               sx={{ mb: 2 }}
             />
 
@@ -390,7 +441,7 @@ export default function MoneyMovementPage() {
               fullWidth
               variant="contained"
               onClick={handleTransfer}
-              disabled={transferPending || !transferToId || !transferAmount || loadingAccounts}
+              disabled={transferPending || !transferToId || !isValidAmount(transferAmount) || loadingAccounts}
               sx={{ height: 48 }}
             >
               {transferPending ? <CircularProgress size={24} /> : 'Transfer'}
