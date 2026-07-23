@@ -40,6 +40,8 @@ export default function OpsDashboardPage() {
   const [error, setError] = useState<string | null>(null)
   const [analyzing, setAnalyzing] = useState(false)
   const [analysisResult, setAnalysisResult] = useState<AnalyzeResponse | null>(null)
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [isRefreshing, setIsRefreshing] = useState(false)
   const [sortField, setSortField] = useState<SortField>('date')
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc')
   const [filterAccount, setFilterAccount] = useState<number | string>('')
@@ -55,6 +57,7 @@ export default function OpsDashboardPage() {
       try {
         const res = await getOpsOverview()
         setOverview(res.data)
+        setLastUpdated(new Date())
         setError(null)
       } catch (err: any) {
         let message = 'Failed to fetch overview'
@@ -67,6 +70,7 @@ export default function OpsDashboardPage() {
         setError(message)
       } finally {
         setLoading(false)
+        setIsRefreshing(false)
       }
     }
 
@@ -74,6 +78,27 @@ export default function OpsDashboardPage() {
     const interval = setInterval(fetchOverview, 5000)
     return () => clearInterval(interval)
   }, [])
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true)
+    try {
+      const res = await getOpsOverview()
+      setOverview(res.data)
+      setLastUpdated(new Date())
+      setError(null)
+    } catch (err: any) {
+      let message = 'Failed to fetch overview'
+      const detail = err.response?.data?.detail
+      if (typeof detail === 'string') {
+        message = detail
+      } else if (detail && !Array.isArray(detail)) {
+        message = JSON.stringify(detail)
+      }
+      setError(message)
+    } finally {
+      setIsRefreshing(false)
+    }
+  }
 
   const handleSort = (field: SortField) => {
     if (sortField === field) {
@@ -290,6 +315,49 @@ export default function OpsDashboardPage() {
 
   return (
     <Box sx={{ py: 4 }}>
+      {/* Header with timestamp and refresh button */}
+      <Box
+        sx={{
+          mb: 4,
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+        }}
+      >
+        <Box>
+          <Typography variant="body2" color="textSecondary">
+            Data captured:
+          </Typography>
+          <Typography variant="h6">
+            {lastUpdated ? lastUpdated.toLocaleString('en-US', {
+              month: '2-digit',
+              day: '2-digit',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit',
+              hour12: true,
+            }) : 'Loading...'}
+          </Typography>
+        </Box>
+        <Button
+          variant="contained"
+          startIcon={<RefreshIcon />}
+          onClick={handleRefresh}
+          disabled={isRefreshing}
+          sx={{
+            borderRadius: 2,
+            height: 48,
+            px: 2,
+            bgcolor: '#000',
+            color: '#fff',
+            '&:hover': { bgcolor: '#191c1f' },
+          }}
+        >
+          {isRefreshing ? 'Refreshing...' : 'Refresh'}
+        </Button>
+      </Box>
+
       {/* Stat tiles */}
       <Box
         sx={{
