@@ -1,5 +1,5 @@
 /**
- * App shell: dark nav bar (two-mode canvas per docs/design-system.md)
+ * App shell: dark nav bar (two-mode canvas per docs/DESIGN.md)
  * with routes to the four use-case pages. Shared infrastructure — do not
  * restructure without coordinating; adding your own route/nav entry is fine.
  */

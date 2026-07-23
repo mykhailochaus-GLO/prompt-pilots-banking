@@ -2,7 +2,7 @@
 
 Plan for delivering the capstone described in
 `docs/prompt-pilots-banking-operations.md`, with visual design from
-`docs/design-system.md`.
+`docs/DESIGN.md`.
 
 ## Goal
 
@@ -13,7 +13,7 @@ implementing one use case with their Claude agent on top of this scaffolding.
 ## Tech stack
 
 - Frontend: React + TypeScript + MUI (Vite), theme derived from the Revolut
-  design tokens in `docs/design-system.md`
+  design tokens in `docs/DESIGN.md`
 - Backend: Python FastAPI + SQLAlchemy, managed with `uv`
 - Database: SQLite (`backend/bank.db`), no containers, runs locally on
   Ubuntu and Windows 11
@@ -53,7 +53,7 @@ transactions so UC2–UC4 can be built and demoed before UC1 lands.
       UC1-created accounts usable in UC2
 - [ ] Concurrency demo for UC2 (script in the UC2 plan)
 - [ ] Architecture diagram reflecting what was actually built (rubric: 10 pts)
-- [ ] Polish pass on the frontend against `docs/design-system.md`
+- [ ] Polish pass on the frontend against `docs/DESIGN.md`
 - [ ] Dry-run the live demo without patching bugs mid-demo
 
 ## Integration points & risks

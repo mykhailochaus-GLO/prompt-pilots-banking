@@ -1,5 +1,5 @@
 /**
- * MUI theme derived from docs/design-system.md (Revolut-design-analysis).
+ * MUI theme derived from docs/DESIGN.md (Revolut-design-analysis).
  *
  * Key mappings:
  *  - primary        -> colors.primary  (#494fdf cobalt violet) — used sparingly

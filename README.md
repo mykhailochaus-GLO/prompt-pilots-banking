@@ -53,7 +53,7 @@ Ops Dashboard (everything else works without it).
 ├── PLANNING.md          # overall delivery plan and rubric mapping
 ├── docs/
 │   ├── plans/           # step-by-step implementation plan per use case
-│   ├── design-system.md # visual design tokens (colors, type, components)
+│   ├── DESIGN.md        # visual design tokens (colors, type, components)
 │   └── setup-*.md       # OS-specific setup guides
 ├── backend/             # FastAPI app (app/routers, app/services, tests)
 └── frontend/            # React app (src/pages, src/api, src/theme.ts)

@@ -32,7 +32,7 @@ Both servers must run simultaneously; the Vite dev server proxies `/api/*` to
   - `app/services/claude_client.py` — Claude API stub for UC4
   - `app/seed.py` — demo data (3 accounts, 8 transactions incl. a suspicious burst)
 - **Frontend**: React + TypeScript + MUI (Vite).
-  - `src/theme.ts` — MUI theme from `docs/design-system.md` (Revolut-style tokens)
+  - `src/theme.ts` — MUI theme from `docs/DESIGN.md` (Revolut-style tokens)
   - `src/api/client.ts` — typed API client mirroring `schemas.py`
   - `src/App.tsx` — shell + nav + routes
   - `src/pages/` — one page per use case (placeholders until implemented)
@@ -68,7 +68,7 @@ team. UC2 and UC3 share `transactions.py` — touch only your own handlers.
 - **UC2 race condition (graded!)**: two concurrent withdrawals must never both
   succeed if only one is covered. See the concurrency note in
   `app/database.py` and the test recipe in the UC2 plan.
-- **Design**: follow `docs/design-system.md` — pill buttons (48px), 20px card
+- **Design**: follow `docs/DESIGN.md` — pill buttons (48px), 20px card
   radius, no drop shadows, Inter font, cobalt `#494fdf` used sparingly, black
   nav bar / white content canvas.
 - **Tests**: keep `backend/tests/test_smoke.py` green; add your own tests in

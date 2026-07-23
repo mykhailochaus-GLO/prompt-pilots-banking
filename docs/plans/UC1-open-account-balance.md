@@ -58,7 +58,7 @@ Run: `cd backend && uv run pytest`
 
 Rewrite `frontend/src/pages/AccountsPage.tsx` (delete the `PagePlaceholder`
 usage). Use functions from `../api/client` (`listAccounts`, `createAccount`,
-`formatCents`) and MUI components. Follow `docs/design-system.md`:
+`formatCents`) and MUI components. Follow `docs/DESIGN.md`:
 cards with 20px radius + hairline border (the theme does this automatically),
 pill buttons, cobalt `#494fdf` only as small accents.
 
