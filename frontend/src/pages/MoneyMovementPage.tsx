@@ -316,7 +316,6 @@ export default function MoneyMovementPage() {
               disabled={depositPending || loadingAccounts}
               error={!!getAmountError(depositAmount)}
               helperText={getAmountError(depositAmount)}
-              inputProps={{ step: '0.01', min: '0' }}
               sx={{ mb: 2 }}
             />
 
@@ -369,7 +368,6 @@ export default function MoneyMovementPage() {
               disabled={withdrawPending || loadingAccounts}
               error={!!getAmountError(withdrawAmount)}
               helperText={getAmountError(withdrawAmount)}
-              inputProps={{ step: '0.01', min: '0' }}
               sx={{ mb: 2 }}
             />
 
@@ -433,7 +431,6 @@ export default function MoneyMovementPage() {
               disabled={transferPending || loadingAccounts}
               error={!!getAmountError(transferAmount)}
               helperText={getAmountError(transferAmount)}
-              inputProps={{ step: '0.01', min: '0' }}
               sx={{ mb: 2 }}
             />
 
