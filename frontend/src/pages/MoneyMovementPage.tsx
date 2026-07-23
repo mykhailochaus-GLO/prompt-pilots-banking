@@ -15,26 +15,34 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import { deposit, withdraw, transfer, listAccounts, formatCents } from '../api/client'
+import { deposit, withdraw, transfer, listAccounts, getAccount, formatCents } from '../api/client'
 import type { Account } from '../api/client'
+import { useAuth } from '../auth'
 
 export default function MoneyMovementPage() {
+  // Role scoping: customers act only on their own account; ops sees all
+  // accounts. Customers may not call listAccounts (403), so they load just
+  // their own account and type a destination account ID for transfers.
+  const { user } = useAuth()
+  const isCustomer = user?.role === 'customer'
+  const ownAccountId = isCustomer ? user.accountId : ''
+
   const [accounts, setAccounts] = useState<Account[]>([])
   const [loading, setLoading] = useState(true)
   const [loadingAccounts, setLoadingAccounts] = useState(false)
 
   // Deposit state
-  const [depositAccountId, setDepositAccountId] = useState<number | ''>('')
+  const [depositAccountId, setDepositAccountId] = useState<number | ''>(ownAccountId)
   const [depositAmount, setDepositAmount] = useState('')
   const [depositPending, setDepositPending] = useState(false)
 
   // Withdraw state
-  const [withdrawAccountId, setWithdrawAccountId] = useState<number | ''>('')
+  const [withdrawAccountId, setWithdrawAccountId] = useState<number | ''>(ownAccountId)
   const [withdrawAmount, setWithdrawAmount] = useState('')
   const [withdrawPending, setWithdrawPending] = useState(false)
 
   // Transfer state
-  const [transferFromId, setTransferFromId] = useState<number | ''>('')
+  const [transferFromId, setTransferFromId] = useState<number | ''>(ownAccountId)
   const [transferToId, setTransferToId] = useState<number | ''>('')
   const [transferAmount, setTransferAmount] = useState('')
   const [transferPending, setTransferPending] = useState(false)
@@ -52,8 +60,13 @@ export default function MoneyMovementPage() {
   const loadAccounts = async () => {
     setLoadingAccounts(true)
     try {
-      const res = await listAccounts()
-      setAccounts(res.data)
+      if (isCustomer) {
+        const res = await getAccount(user.accountId)
+        setAccounts([res.data])
+      } else {
+        const res = await listAccounts()
+        setAccounts(res.data)
+      }
     } catch (err) {
       setAlertType('error')
       setAlertMessage('Failed to load accounts')
@@ -295,16 +308,30 @@ export default function MoneyMovementPage() {
               {accountOptions}
             </Select>
 
-            <Select
-              fullWidth
-              value={transferToId}
-              onChange={(e) => setTransferToId(e.target.value as number)}
-              displayEmpty
-              sx={{ mb: 2 }}
-            >
-              <MenuItem value="">To account</MenuItem>
-              {accountOptions}
-            </Select>
+            {isCustomer ? (
+              <TextField
+                fullWidth
+                label="To account ID"
+                type="number"
+                value={transferToId}
+                onChange={(e) =>
+                  setTransferToId(e.target.value === '' ? '' : Number(e.target.value))
+                }
+                helperText="Ask the recipient for their account number"
+                sx={{ mb: 2 }}
+              />
+            ) : (
+              <Select
+                fullWidth
+                value={transferToId}
+                onChange={(e) => setTransferToId(e.target.value as number)}
+                displayEmpty
+                sx={{ mb: 2 }}
+              >
+                <MenuItem value="">To account</MenuItem>
+                {accountOptions}
+              </Select>
+            )}
 
             <TextField
               fullWidth
