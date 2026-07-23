@@ -8,15 +8,16 @@ bodies): both endpoints are Bank Operations only, enforced by `require_ops`.
 """
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import CurrentUser, require_ops
-from app.schemas import AnalyzeRequest, AnalyzeResponse, OpsOverview
+from app.models import Account, Transaction
+from app.schemas import AnalyzeRequest, AnalyzeResponse, OpsAccountSummary, OpsOverview
+from app.services import claude_client
 
 router = APIRouter(prefix="/api/ops", tags=["ops (UC4)"])
-
-NOT_IMPLEMENTED = HTTPException(status_code=501, detail="Not implemented — owned by UC4")
 
 
 @router.get("/overview", response_model=OpsOverview)
@@ -25,7 +26,27 @@ def overview(
     user: CurrentUser = Depends(require_ops),
 ):
     """Real-time view of all accounts with their recent activity."""
-    raise NOT_IMPLEMENTED
+    accounts = db.query(Account).order_by(Account.id).all()
+
+    total_accounts = len(accounts)
+    total_balance = sum(a.balance for a in accounts)
+
+    summaries = []
+    for account in accounts:
+        recent_txs = (
+            db.query(Transaction)
+            .filter(Transaction.account_id == account.id)
+            .order_by(desc(Transaction.created_at))
+            .limit(5)
+            .all()
+        )
+        summaries.append(OpsAccountSummary(account=account, recent_transactions=recent_txs))
+
+    return OpsOverview(
+        total_accounts=total_accounts,
+        total_balance=total_balance,
+        accounts=summaries,
+    )
 
 
 @router.post("/analyze", response_model=AnalyzeResponse)
@@ -36,4 +57,29 @@ def analyze(
 ):
     """Run Claude-powered suspicious-activity analysis over recent
     transactions and return structured flags."""
-    raise NOT_IMPLEMENTED
+    if not claude_client.is_configured():
+        raise HTTPException(status_code=503, detail="ANTHROPIC_API_KEY is not configured")
+
+    # Query transactions, filtered by account_id if provided
+    query = db.query(Transaction).order_by(desc(Transaction.created_at)).limit(200)
+    if payload.account_id:
+        query = query.filter(Transaction.account_id == payload.account_id)
+
+    txs = query.all()
+
+    # Serialize to compact dicts
+    tx_dicts = [
+        {
+            "id": tx.id,
+            "account_id": tx.account_id,
+            "type": tx.type.value,
+            "amount": tx.amount,
+            "created_at": tx.created_at.isoformat(),
+        }
+        for tx in txs
+    ]
+
+    try:
+        return claude_client.analyze_transactions(tx_dicts)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Claude API error: {str(e)}")
