@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.deps import CurrentUser, require_account_access, require_ops
+from app.deps import CurrentUser, get_current_user, require_account_access, require_ops
 from app.models import Account, Transaction, TransactionType, User, UserRole
 from app.schemas import AccountCreate, AccountOut
 from app.security import hash_password
@@ -65,6 +65,15 @@ def list_accounts(
     user: CurrentUser = Depends(require_ops),
 ):
     """List all accounts (Bank Operations only)."""
+    return db.query(Account).order_by(Account.id).all()
+
+
+@router.get("/transfer-destinations", response_model=list[AccountOut])
+def list_transfer_destinations(
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+):
+    """List all accounts for transfer selection. Available to all authenticated users."""
     return db.query(Account).order_by(Account.id).all()
 
 
