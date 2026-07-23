@@ -52,5 +52,6 @@ def test_stubs_return_501_until_implemented(ops_client, method, path, body):
         else getattr(ops_client, method)(path)
     )
     # 501 while stubbed; once a student implements the endpoint this becomes
-    # a 2xx/404 — that's expected, they should then update/replace this test.
-    assert resp.status_code in (501, 200, 201, 404), resp.text
+    # a 2xx/404/503 — that's expected, they should then update/replace this test.
+    # 503 is OK for endpoints that require configuration (e.g., Claude API key).
+    assert resp.status_code in (501, 200, 201, 404, 503), resp.text
