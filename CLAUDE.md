@@ -17,6 +17,7 @@ All commands run from the repo root unless noted.
 | Seed demo data | `cd backend && uv run python -m app.seed` |
 | Frontend type-check + build | `cd frontend && npm run build` |
 | OpenAPI docs | http://localhost:8000/docs (spec at `/openapi.json`) |
+| Cut a release | tag `stable/vX.Y.Z` and push — see `docs/release.md` |
 
 Both servers must run simultaneously; the Vite dev server proxies `/api/*` to
 `http://localhost:8000` (see `frontend/vite.config.ts`).

@@ -60,6 +60,7 @@ Ops Dashboard (everything else works without it).
 ├── docs/
 │   ├── plans/           # step-by-step implementation plan per use case
 │   ├── DESIGN.md        # visual design tokens (colors, type, components)
+│   ├── release.md       # how to cut and publish a release
 │   └── setup-*.md       # OS-specific setup guides
 ├── backend/             # FastAPI app (app/routers, app/services, tests)
 └── frontend/            # React app (src/pages, src/api, src/theme.ts)
@@ -78,3 +79,8 @@ end with their Claude agent:
 
 Start with your plan in [`docs/plans/`](docs/plans/) and the rules in
 [`CLAUDE.md`](CLAUDE.md).
+
+## Releases
+
+Push a `stable/vX.Y.Z` tag and GitHub Actions validates, packages and publishes
+the release. See [`docs/release.md`](docs/release.md).
