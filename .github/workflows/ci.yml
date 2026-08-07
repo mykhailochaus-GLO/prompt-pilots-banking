@@ -1,0 +1,96 @@
+name: CI
+
+# Validation gate for the whole repo.
+#
+# Runs on every pull request into master, on pushes to master, and — via
+# `workflow_call` — as the validation stage of .github/workflows/release.yml.
+# Keeping one definition means a release is gated by exactly the same checks
+# that gate a merge.
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_call:
+    inputs:
+      upload_dist:
+        description: 'Upload frontend/dist as an artifact for a downstream packaging job.'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    name: Backend — pytest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      # NOTE: `with:` paths below are repo-root-relative — defaults.run.working-directory
+      # applies only to `run:` steps, not to action inputs.
+      - name: Install uv and Python 3.11
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          python-version: '3.11'
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      # --locked fails on a stale uv.lock, so dependency drift surfaces as a
+      # CI failure instead of a silent difference between machines.
+      - name: Install dependencies from the lockfile
+        run: uv sync --locked --all-groups
+
+      - name: Run backend tests
+        run: uv run --no-sync pytest -q
+
+  frontend:
+    name: Frontend — lint + type-check + build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22.x'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies from the lockfile
+        run: npm ci
+
+      # oxlint reads .oxlintrc.json, whose $schema points into node_modules —
+      # it has to run after npm ci.
+      - name: Lint
+        run: npm run lint
+
+      # `npm run build` is `tsc -b && vite build`, so this is the type-check
+      # gate as well as the build.
+      - name: Type-check and build
+        run: npm run build
+
+      - name: Upload the built SPA for packaging
+        if: ${{ inputs.upload_dist }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          if-no-files-found: error
+          retention-days: 7

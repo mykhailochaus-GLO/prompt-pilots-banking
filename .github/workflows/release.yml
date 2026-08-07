@@ -1,0 +1,263 @@
+name: Release
+
+# Automated release pipeline.
+#
+#   resolve-version ──▶ validate (.github/workflows/ci.yml)
+#                            │
+#                            ▼
+#                         package ──▶ publish
+#
+# `publish` has `needs:` on everything upstream, so Actions skips it whenever an
+# earlier job fails — an incomplete release cannot be published.
+#
+# Version scheme: the git tag is the ONLY source of truth.
+#   stable/v1.2.0       -> full release, marked "Latest"
+#   rc/v1.2.0-rc.1      -> prerelease
+# The version strings inside backend/pyproject.toml, backend/app/main.py and
+# frontend/package.json are deliberately NOT read, checked or updated. See
+# docs/release.md.
+
+on:
+  push:
+    tags:
+      - 'stable/v[0-9]+.[0-9]+.[0-9]+'
+      - 'rc/v[0-9]+.[0-9]+.[0-9]+-*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Semver to release, e.g. 0.2.0 (no prefix).'
+        required: true
+        type: string
+      dry_run:
+        description: 'Validate and package only — do not create the Release.'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read          # workflow-level floor; only `publish` elevates
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false   # never cancel a half-published release
+
+jobs:
+  resolve-version:
+    name: Resolve version from the tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      is_prerelease: ${{ steps.resolve.outputs.is_prerelease }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Parse and validate the version
+        id: resolve
+        shell: bash
+        env:
+          # Passed through the environment rather than interpolated into the
+          # script body, so a crafted dispatch input cannot inject shell code.
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            VERSION="$INPUT_VERSION"
+            TAG="stable/v${VERSION}"
+            PRE=false
+          else
+            TAG="$GITHUB_REF_NAME"      # e.g. stable/v1.2.0
+            VERSION="${TAG##*/v}"       # -> 1.2.0
+            case "$TAG" in
+              rc/*) PRE=true ;;
+              *)    PRE=false ;;
+            esac
+          fi
+
+          SEMVER='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'
+          if [[ ! "$VERSION" =~ $SEMVER ]]; then
+            echo "::error::'$VERSION' is not a valid semantic version"
+            exit 1
+          fi
+
+          {
+            echo "tag=$TAG"
+            echo "version=$VERSION"
+            echo "is_prerelease=$PRE"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "### Release \`$TAG\` (prerelease: $PRE)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Require the tag to exist on origin for a real manual release
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run == false }}
+        env:
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if ! git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            echo "::error::tag $TAG does not exist on origin — push the tag instead of dispatching"
+            exit 1
+          fi
+
+  validate:
+    name: Validate
+    needs: resolve-version
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+    with:
+      upload_dist: true
+
+  package:
+    name: Package release artifacts
+    needs: [resolve-version, validate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      V: ${{ needs.resolve-version.outputs.version }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      # Reuse the exact bundle that passed validation — the SPA is never
+      # rebuilt, so the bytes that were tested are the bytes that ship.
+      - name: Download the built SPA
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: frontend/dist
+
+      # `git archive` emits ONLY tracked files, so backend/.env, backend/bank.db,
+      # backend/.venv/ and __pycache__/ are excluded by construction rather than
+      # by a hand-maintained exclude list that could silently rot.
+      # It also stamps every entry with the commit date, and `zip -X` strips
+      # platform extra-fields, so the same tag reproduces identical zips.
+      - name: Build the release zips
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist stage
+          NAME="bank-ledger-backend-${V}"
+          git archive --format=tar --prefix="${NAME}/" HEAD:backend | tar -x -C stage
+          ( cd stage && TZ=UTC zip -qrX "../dist/backend-${V}.zip" "${NAME}" )
+          ( cd frontend/dist && TZ=UTC zip -qrX "../../dist/frontend-dist-${V}.zip" . )
+
+      - name: Generate checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum "backend-${V}.zip" "frontend-dist-${V}.zip" > SHA256SUMS.txt
+
+      - name: Write the job summary
+        shell: bash
+        run: |
+          {
+            echo '### Artifacts'
+            echo '```'
+            ls -lh dist
+            echo
+            cat dist/SHA256SUMS.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the release assets
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-assets
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish the GitHub Release
+    needs: [resolve-version, validate, package]
+    if: ${{ github.event_name == 'push' || inputs.dry_run == false }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release      # extensibility hook — attach reviewers/secrets here
+    permissions:
+      contents: write         # the only job that can write to the repo
+    outputs:
+      release_url: ${{ steps.release.outputs.url }}
+    steps:
+      - name: Download the release assets
+        uses: actions/download-artifact@v8
+        with:
+          name: release-assets
+          path: dist
+
+      - name: Verify checksums before publishing
+        run: cd dist && sha256sum -c SHA256SUMS.txt
+
+      # `gh` is preinstalled on ubuntu-latest, so the one job holding write
+      # permission pulls in no third-party action. The exists-check makes
+      # re-running a failed publish idempotent instead of erroring.
+      - name: Create or update the GitHub Release
+        id: release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # This job has no checkout, so `gh` has no git remote to infer the
+          # repository from — GH_REPO supplies it explicitly.
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.resolve-version.outputs.tag }}
+          V: ${{ needs.resolve-version.outputs.version }}
+          PRE: ${{ needs.resolve-version.outputs.is_prerelease }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists — replacing its assets."
+            gh release upload "$TAG" dist/* --clobber
+          else
+            FLAGS=(--generate-notes --title "v$V")
+            if [ "$PRE" = "true" ]; then
+              FLAGS+=(--prerelease)
+            else
+              FLAGS+=(--latest)
+            fi
+            gh release create "$TAG" dist/* "${FLAGS[@]}"
+          fi
+          URL="$(gh release view "$TAG" --json url -q .url)"
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "### Published $TAG" >> "$GITHUB_STEP_SUMMARY"
+          echo "$URL" >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------------------
+  # Future deployment stages.
+  #
+  # The job graph above already supports them: `resolve-version` exposes
+  # version/tag/is_prerelease and `publish` exposes release_url, so a deploy job
+  # is a pure `needs: publish` addition — nothing above has to change.
+  #
+  # WARNING: do NOT put deployment in a separate workflow triggered by
+  # `on: release: types: [published]`. Releases created with GITHUB_TOKEN do not
+  # fire `release` events (GitHub's recursion guard), so such a workflow would
+  # silently never run. Keep deploy jobs in THIS file, gated by an Environment.
+  #
+  # deploy-staging:
+  #   name: Deploy to staging
+  #   needs: [resolve-version, publish]
+  #   if: ${{ needs.resolve-version.outputs.is_prerelease == 'true' }}
+  #   runs-on: ubuntu-latest
+  #   environment:
+  #     name: staging          # required reviewers and env secrets live here
+  #     url: https://staging.example.invalid
+  #   permissions:
+  #     contents: read
+  #     id-token: write        # cloud OIDC — no long-lived secrets
+  #   steps:
+  #     - name: Download the release assets
+  #       uses: actions/download-artifact@v8
+  #       with:
+  #         name: release-assets
+  #         path: dist
+  #     - name: Deploy
+  #       run: echo "deploy ${{ needs.resolve-version.outputs.version }}"
+  #
+  # deploy-production:
+  #   ... same shape, `if: ${{ needs.resolve-version.outputs.is_prerelease == 'false' }}`
+  #       and `environment: { name: production }`
