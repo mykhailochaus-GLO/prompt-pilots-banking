@@ -1,0 +1,156 @@
+name: Security Scanning
+
+# Scans for vulnerabilities in code and dependencies.
+#
+# Runs on every pull request into master and on pushes to master.
+# Blocks PRs if high-severity issues are found.
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+  security-events: write  # for uploading SARIF results if GitHub Advanced Security is enabled
+
+concurrency:
+  group: security-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  bandit:
+    name: Backend — SAST (Bandit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Install uv and Python 3.11
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          python-version: '3.11'
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install dependencies
+        run: uv sync --locked --all-groups
+
+      - name: Run Bandit
+        id: bandit
+        run: |
+          set +e
+          uv run bandit -r app -f json -o bandit-report.json
+          EXIT_CODE=$?
+          set -e
+
+          # Parse the report to check for high-severity issues
+          if [ $EXIT_CODE -ne 0 ]; then
+            echo "### Security issues found:"
+            uv run bandit -r app -f txt
+            exit 1
+          else
+            echo "✅ No high-severity security issues found"
+          fi
+
+      - name: Upload Bandit report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: bandit-report
+          path: backend/bandit-report.json
+          if-no-files-found: ignore
+
+  npm-audit:
+    name: Frontend — npm audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22.x'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run npm audit
+        id: npm-audit
+        run: |
+          set +e
+          npm audit --audit-level=moderate
+          EXIT_CODE=$?
+          set -e
+
+          if [ $EXIT_CODE -ne 0 ]; then
+            echo "### Dependency vulnerabilities found:"
+            npm audit
+            exit 1
+          else
+            echo "✅ No moderate or high-severity vulnerabilities found"
+          fi
+
+  pip-audit:
+    name: Backend — pip-audit (dependencies)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Install uv and Python 3.11
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          python-version: '3.11'
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install dependencies
+        run: uv sync --locked --all-groups
+
+      - name: Run pip-audit
+        run: |
+          set +e
+          uv run pip-audit --desc
+          EXIT_CODE=$?
+          set -e
+
+          if [ $EXIT_CODE -ne 0 ]; then
+            echo "### Dependency vulnerabilities found in Python packages"
+            exit 1
+          else
+            echo "✅ No known vulnerabilities in Python dependencies"
+          fi
+
+  summary:
+    name: Security scan summary
+    runs-on: ubuntu-latest
+    needs: [bandit, npm-audit, pip-audit]
+    if: always()
+    steps:
+      - name: Check scan results
+        run: |
+          if [ "${{ needs.bandit.result }}" = "failure" ] || \
+             [ "${{ needs.npm-audit.result }}" = "failure" ] || \
+             [ "${{ needs.pip-audit.result }}" = "failure" ]; then
+            echo "❌ Security scan failed"
+            exit 1
+          else
+            echo "✅ All security scans passed"
+          fi
