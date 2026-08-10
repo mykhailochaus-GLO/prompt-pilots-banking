@@ -12,7 +12,7 @@ kinds from being used interchangeably.
 import hashlib
 import os
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import jwt
 from dotenv import load_dotenv
@@ -63,7 +63,7 @@ def _create_token(
     token_type: str,
     expires_delta: timedelta,
 ) -> str:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     payload = {
         # The users.id row this token was issued for.
         "sub": str(user_id),
@@ -123,7 +123,7 @@ def decode_token(token: str, expected_type: str) -> dict:
     try:
         payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
     except jwt.PyJWTError:
-        raise INVALID_TOKEN
+        raise INVALID_TOKEN from None
     if payload.get("type") != expected_type:
         raise INVALID_TOKEN
     if payload.get("role") not in ("customer", "ops"):

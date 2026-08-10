@@ -109,4 +109,4 @@ def analyze(
     try:
         return claude_client.analyze_transactions(tx_dicts)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Claude API error: {str(e)}")
+        raise HTTPException(status_code=502, detail=f"Claude API error: {e!s}") from e

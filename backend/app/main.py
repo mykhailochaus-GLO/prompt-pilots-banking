@@ -7,9 +7,9 @@ OpenAPI docs: http://localhost:8000/docs
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app import models  # noqa: F401 — registers models with Base before create_all
 from app.bootstrap import ensure_users
 from app.database import Base, engine
-from app import models  # noqa: F401 — registers models with Base before create_all
 from app.routers import accounts, auth, ops, transactions
 
 app = FastAPI(

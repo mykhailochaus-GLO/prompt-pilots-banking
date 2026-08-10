@@ -15,7 +15,6 @@ from app.database import SessionLocal
 from app.models import Account, User, UserRole
 from app.security import hash_password, verify_password
 
-
 # ---------- Account + user are written together ----------
 
 def test_opening_an_account_creates_one_linked_user(client, ops_client):

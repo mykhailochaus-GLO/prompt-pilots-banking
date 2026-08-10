@@ -5,14 +5,14 @@ on UC2 (deposit/withdraw/transfer) being implemented yet. Requests go through
 the authenticated `ops_client` fixture from conftest.py.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from app.database import SessionLocal
 from app.models import Account, Transaction, TransactionType
 
-BASE_TIME = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+BASE_TIME = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
 
 
 def _new_account(owner_name: str) -> int:
