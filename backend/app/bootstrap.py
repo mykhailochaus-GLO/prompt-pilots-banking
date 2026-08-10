@@ -21,7 +21,8 @@ from dotenv import load_dotenv
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
 
-from app.database import Base, engine as default_engine
+from app.database import Base
+from app.database import engine as default_engine
 from app.models import Account, User, UserRole
 from app.security import hash_password
 

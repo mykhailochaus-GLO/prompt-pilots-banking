@@ -45,7 +45,9 @@ def create_account(
         db.flush()
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail="An account with this owner name already exists")
+        raise HTTPException(
+            status_code=409, detail="An account with this owner name already exists"
+        ) from None
     if payload.initial_deposit > 0:
         db.add(
             Transaction(

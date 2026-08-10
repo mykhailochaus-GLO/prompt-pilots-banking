@@ -13,7 +13,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.models import TransactionType
 
-
 # ---------- Accounts (UC1) ----------
 
 class AccountCreate(BaseModel):

@@ -1,0 +1,52 @@
+name: Code Quality
+
+# Backend lint gate (ruff).
+#
+# The frontend already lints (oxlint) inside ci.yml; this workflow adds the
+# missing half — static analysis for the Python backend. It runs on every
+# pull request (whatever the target branch) and on pushes to master, and
+# annotates violations inline on the PR diff via --output-format=github.
+#
+# Rule selection and ignores live in backend/pyproject.toml ([tool.ruff]),
+# so CI and `uv run ruff check` on a dev machine always agree.
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: code-quality-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ruff:
+    name: Backend — ruff lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      # NOTE: `with:` paths below are repo-root-relative — defaults.run.working-directory
+      # applies only to `run:` steps, not to action inputs.
+      - name: Install uv and Python 3.11
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          python-version: '3.11'
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      # --locked fails on a stale uv.lock, so the ruff version CI runs is
+      # exactly the one pinned in the lockfile.
+      - name: Install dependencies from the lockfile
+        run: uv sync --locked --all-groups
+
+      - name: Run ruff
+        run: uv run --no-sync ruff check --output-format=github app tests
